@@ -1,0 +1,35 @@
+# the built app
+build/
+
+# Mac clutter
+.DS_Store
+._*
+*.log
+Icon?
+
+# editors
+.vscode/
+.idea/
+*.swp
+*~
+xcuserdata/
+.swiftpm/
+.build/
+
+# releases are uploaded to GitHub Releases, not the code
+*.dmg
+*.zip
+
+# signing keys and sign-ins: never upload
+*.p12
+*.pem
+*.key
+spotify.json
+
+# screen recordings (only the finished demo.gif goes online)
+*.mov
+*.mp4
+
+# private: old copies of the code kept before big changes
+Backups/
+

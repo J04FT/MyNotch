@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.j04ft.mynotch</string>
+    <key>CFBundleName</key><string>MyNotch</string>
+    <key>CFBundleDisplayName</key><string>MyNotch</string>
+    <key>CFBundleExecutable</key><string>MyNotch</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>MyNotch shows what's playing in Spotify and Music, and controls play, pause and skip.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>MyNotch shows the progress of files you're downloading.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>MyNotch puts new screenshots on the notch shelf.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>MyNotch shows your AirPods battery when they connect.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>MyNotch changes the volume of each app (Sound panel). It only passes the sound straight through to your speakers; nothing is recorded or saved.</string>
+    <key>NSCameraUsageDescription</key><string>MyNotch shows your camera as a mirror in the Tools tab, only while you have it open.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>MyNotch shows your next events in the Today tab.</string>
+    <key>NSRemindersFullAccessUsageDescription</key><string>MyNotch shows reminders due today in the Today tab, and lets you tick them off.</string>
+    <key>CFBundleURLTypes</key><array><dict>
+        <key>CFBundleURLName</key><string>com.j04ft.mynotch</string>
+        <key>CFBundleURLSchemes</key><array><string>mynotch</string></array>
+    </dict></array>
+    <key>NSHumanReadableCopyright</key><string>Made by J04FT</string>
+</dict>
+</plist>
