@@ -6,6 +6,8 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 
 ☕ **Enjoying MyNotch? It's free, and you can [support it on Ko-fi](https://ko-fi.com/j04ft).**
 
+💬 **Questions, ideas or want to show your setup? [Join the MyNotch Discord](https://discord.gg/DHzJ6eA7z5).**
+
 ## See more
 
 **Action Ring** (Control-Option-Space): buttons pop up in a ring round your pointer.
