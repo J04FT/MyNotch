@@ -11,21 +11,35 @@ func islandSide(_ m: Model) -> CGFloat {
     if (m.micOn || m.micMuted) && !m.islandHover { items.append(14) }
     if !m.focusMode.isEmpty && !m.islandHover { items.append(18) }
     if m.np.state == "playing" && !m.islandHover && layoutOn("closed.art") { items.append(24) }
-    let left = items.reduce(0, +) + CGFloat(max(items.count - 1, 0)) * 5
+    var left = items.reduce(0, +) + CGFloat(max(items.count - 1, 0)) * 5
     var right: CGFloat = 0
     if m.timerEnd != nil && !m.islandHover { right = 48 }
     else if petOn() && !m.islandHover { right = 17 }       // the notch pet
     else if m.np.state == "playing" && !m.islandHover && layoutOn("closed.wave") { right = 24 }
+    // If a guess above is ever short (some symbols are wider than they look), the real width, measured as it's
+    // drawn (+6 for the gap kept by the camera), wins.
+    let cam = camGap(), out = outerGap()            // Settings > Layout > Beside the camera
+    if !m.islandHover && m.toastText.isEmpty && !m.volShow {
+        if m.sideL > 0 { left = m.sideL + cam }          // the real width, plus the gap by the camera
+        if m.sideR > 0 { right = m.sideR + cam }
+    }
+    if left > 0 { left += out }      // room on the outside, so the icons aren't squashed against the notch's edge
+    if right > 0 { right += out }
     // with music the waveform fills the right side, so a bit more room looks balanced; without it, keep it snug
-    let pad: CGFloat = m.np.state == "playing" && !m.islandHover && (layoutOn("closed.art") || layoutOn("closed.wave")) ? 26 : 0
+    let pad: CGFloat = m.np.state == "playing" && !m.islandHover && (layoutOn("closed.art") || layoutOn("closed.wave")) ? 16 : 0
     return max(left, right) + pad   // the busier side decides; both sides match so it stays symmetrical
 }
+
+// The spacing beside the camera, in points (Settings > Layout > Beside the camera)
+func camGap() -> CGFloat { return sizeSetting("camGap", 6) }        // between the icons and the camera
+func outerGap() -> CGFloat { return sizeSetting("outGap", 10) }     // between the icons and the notch's outer edge
 
 // Room each side needs for a pop-up's text (the text sits on the right, the icon on the left)
 func toastSide(_ m: Model) -> CGFloat {
     let k: CGFloat = 1
     var t = CGFloat(min(m.toastText.count, 24)) * 7.9 * k
     if !m.toastDetail.isEmpty { t += 8 + CGFloat(min(m.toastDetail.count, 22)) * 7.3 * k }
+    // at least 54: room for the biggest icon (24) plus its gaps (10 outside, 6 by the camera) and some spare
     return min(max(t + 34, 54), 250 * k)
 }
 
@@ -48,6 +62,15 @@ struct CompactScale: ViewModifier {
             }
         }
     }
+}
+
+struct SideWidthL: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+struct SideWidthR: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 let barGap: CGFloat = 46     // tab pill (30) + the gap above it, below the notch
@@ -133,6 +156,10 @@ struct IslandView: View {
     @AppStorage("popupStyle") var popupStyle = "small"         // small, medium, large
     @AppStorage("closedWaveAnim") var closedWave = false   // bounce the bars on the closed notch too
     @AppStorage("feat.liveWave") var liveMode = false      // bars follow the real music
+    @AppStorage("size.camGap") var camGapSetting = 6.0       // redraw when the spacing sliders move
+    @AppStorage("size.outGap") var outGapSetting = 10.0
+    @AppStorage("debug.white") var testWhite = false
+    @AppStorage("look.ears") var earsSetting = true          // redraw the outline when the setting changes         // Settings > Layout: a white closed notch, to check it against the camera
     let notchW: CGFloat
     let notchH: CGFloat
     var body: some View {
@@ -185,6 +212,11 @@ struct IslandView: View {
         let volC = m.volShow && m.toastText.isEmpty && !m.islandHover
         let drop = (toastC || volC) && popupStyle != "small"     // medium / large pop-ups drop below the notch
         let hasSong = !m.np.title.isEmpty
+        // Each side of the camera gets an exact, fixed width. (Before, the two sides shared the space, so when one
+        // side's icons were too wide for it, it took room from the other side and pushed the camera's gap off the
+        // real camera, and the icons ended up under it.) Now the gap always sits exactly on the camera, and if
+        // the icons are ever wider than their side, they spill outwards, never under the camera.
+        let sideW = max(0, (islandSize(m, notchW, notchH).width - (notchW - 12)) / 2)
         return VStack(spacing: 0) {
             // top strip, either side of the notch
             HStack(spacing: 0) {
@@ -194,21 +226,14 @@ struct IslandView: View {
                             ForEach(layout.left) { t in IslandTab(m: m, id: t.id, icon: tabIcon(t.id), label: tabLabel(t.id), ns: tabNS) }   // Settings > Notch Layout
                         }
                     }
-                    else if toastC && !drop && m.toastArt, let img = m.art {
-                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
-                            .frame(width: 22, height: 22)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .transition(popupTransition())
-                    } else if toastC && !drop {
-                        Image(systemName: m.toastIcon)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(Color.black.opacity(0.85))
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(m.toastTint ?? (feature("colourPopups") ? popupColour(m.toastIcon) : amber)))
+                    else if toastC && !drop {
+                        // the pop-up's icon, album art or app icon (Settings > Pop-ups > Style)
+                        PopupIcon(m: m, size: m.toastArt ? 22 : 20, large: false)
                             .transition(popupTransition())
                     } else if volC && !drop {
-                        Image(systemName: hudIcon(m))
+                        hudImage(m)
                             .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                            .modifier(PopupSymbolFX(value: hudIcon(m), bounce: false))
                             .transition(.opacity)
                     } else {
                     if let start = m.callStart, !m.islandHover {
@@ -240,11 +265,17 @@ struct IslandView: View {
                     }
                     }
                 }
-                .padding(.trailing, 6)
+                .background(GeometryReader { g in Color.clear.preference(key: SideWidthL.self, value: g.size.width) })
+                .padding(.trailing, m.islandHover ? 6 : camGap())
                 .padding(.leading, ((toastC || volC) && !drop) ? 10 : 0)
-                .frame(maxWidth: .infinity, alignment: ((toastC || volC) && !drop) ? .trailing : .center)   // pop-ups hug the camera
+                .frame(width: sideW, alignment: !m.islandHover ? .trailing : .center)      // closed: next to the camera
                 Color.clear.frame(width: notchW - 12)
-                Group {
+                // THE BUG: this side used to be a Group. When nothing showed on the right (no music, timer or pet),
+                // a Group with nothing in it vanishes from the layout completely, so the gap for the camera slid
+                // over to the right and the icons on the left ended up under the real camera. A ZStack with a
+                // clear background is always there, so the camera gap stays exactly on the camera.
+                ZStack {
+                    Color.clear.frame(width: 0, height: 0)
                     if m.islandHover {
                         HStack(spacing: 0) {
                             Spacer(minLength: 0)
@@ -256,24 +287,16 @@ struct IslandView: View {
                         }
                     } else if toastC && !drop {
                         HStack(spacing: 8) {
-                            Text(m.toastText).font(mono(13, .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.tail)
+                            Text(m.toastText).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.tail)
                             if !m.toastDetail.isEmpty {
-                                Text(m.toastDetail).font(mono(12)).foregroundColor(dim).lineLimit(1).truncationMode(.tail)
+                                Text(m.toastDetail).font(pfont(12)).foregroundColor(popupDetailColour()).lineLimit(1).truncationMode(.tail)
                             }
                         }
                         .transition(.opacity)
                     } else if volC && !drop {
                         HStack(spacing: 6) {
-                            GeometryReader { g in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(Color.white.opacity(0.18))
-                                    Capsule().fill(amber).frame(width: g.size.width * CGFloat(m.volMuted ? 0 : min(max(m.volLevel, 0), 1)))
-                                        .animation(.easeOut(duration: 0.18), value: m.volLevel)
-                                        .animation(.easeOut(duration: 0.18), value: m.volMuted)
-                                }
-                            }
-                            .frame(width: 56, height: 5)
-                            Text(m.volMuted ? "Mute" : "\(Int((m.volLevel * 100).rounded()))").font(mono(12, .semibold)).foregroundColor(.white)
+                            PopupLevelBar(m: m, thick: 5).frame(width: 56)
+                            Text(m.volMuted ? "Mute" : "\(Int((m.volLevel * 100).rounded()))").font(pfont(12, .semibold)).foregroundColor(.white)
                                 .frame(width: 30, alignment: .leading)
                         }
                         .transition(.opacity)
@@ -292,9 +315,10 @@ struct IslandView: View {
                             .id("\(closedWave)-\(liveMode)-\(m.saving)")      // rebuild the bars when the setting changes
                     }
                 }
-                .padding(.leading, 6)
+                .background(GeometryReader { g in Color.clear.preference(key: SideWidthR.self, value: g.size.width) })
+                .padding(.leading, m.islandHover ? 6 : camGap())
                 .padding(.trailing, ((toastC || volC) && !drop) ? 10 : 0)
-                .frame(maxWidth: .infinity, alignment: ((toastC || volC) && !drop) ? .leading : .center)   // pop-ups hug the camera
+                .frame(width: sideW, alignment: !m.islandHover ? .leading : .center)
             }
             .frame(height: notchH)
 
@@ -510,6 +534,7 @@ struct IslandView: View {
         }
         .padding(.horizontal, 8)   // keep content off the ears
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Group { if testWhite && !m.islandHover { Color.white } })   // Settings > Layout > Test
         .background(coverLight)       // sits between the content and the black
         .background(IslandFill(open: m.islandHover || (drop && glassPopups()), notchH: notchH, corner: m.islandHover ? CGFloat(theme.active.corner) : 10))   // the theme's background
         .overlay(Group { if let start = m.party, !m.islandHover { NotchConfetti(start: start, top: notchH) } })
@@ -525,6 +550,14 @@ struct IslandView: View {
         .animation(contentAnimation(), value: m.volShow)
         .animation(contentAnimation(), value: m.islandHover)
         .onChange(of: popupDropShowing()) { _, on in setPopupGlass(on) }
+        // the real widths beside the camera (only while closed: open, the tab bar fills the space)
+        // (pop-ups aren't measured: they have their own sizes, and their text squeezes to fit)
+        .onPreferenceChange(SideWidthL.self) { v in
+            if !model.islandHover && model.toastText.isEmpty && !model.volShow && abs(model.sideL - v) > 0.5 { model.sideL = v }
+        }
+        .onPreferenceChange(SideWidthR.self) { v in
+            if !model.islandHover && model.toastText.isEmpty && !model.volShow && abs(model.sideR - v) > 0.5 { model.sideR = v }
+        }
         .simultaneousGesture(TapGesture().onEnded {
             // Settings > Notch Layout > Opening: "On click"
             if !m.islandHover && openMode() != "hover" { openNotchNow() }

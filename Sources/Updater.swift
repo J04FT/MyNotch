@@ -183,10 +183,47 @@ final class Updater: ObservableObject {
     }
 }
 
+// Where MyNotch's small diagnostic logs go (sizes and positions only): the build folder next to the code if
+// you built it yourself, otherwise Library/Logs, like other Mac apps
+func diagnosticLog(_ name: String) -> URL {
+    if let f = Updater.shared.folder { return f.appendingPathComponent("build/" + name) }
+    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MyNotch-" + name)
+}
+
 // Settings > General > Updates
 struct UpdateSection: View {
     @ObservedObject var u = Updater.shared
     var body: some View {
+        if u.folder == nil {
+            downloaded
+        } else {
+            built
+        }
+    }
+
+    // Downloaded from GitHub Releases: there's no code folder on this Mac, so new versions come from Releases
+    var downloaded: some View {
+        Section {
+            LabeledContent("Version", value: appVersion)
+            HStack {
+                Text("New versions are on MyNotch's GitHub page.").foregroundStyle(.secondary)
+                Spacer()
+                Button("Get the Newest Version") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/J04FT/MyNotch/releases/latest")!)
+                }
+            }
+        } header: {
+            SectionTitle("Updates")
+        } footer: {
+            HStack(spacing: 4) {
+                Text("Built MyNotch yourself from its code?").font(.caption).foregroundStyle(.secondary)
+                Button("Find Your MyNotch Folder…") { u.chooseFolder() }.buttonStyle(.link).font(.caption)
+            }
+        }
+    }
+
+    // Built from the code (build.sh remembers its folder): updates in one click
+    var built: some View {
         Section {
             LabeledContent("Version", value: appVersion)
             LabeledContent("MyNotch folder") {

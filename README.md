@@ -46,11 +46,15 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 - Volume and brightness (they replace the normal macOS pop-ups), Caps Lock, charging, fully charged, and low battery warnings at 20%, 10% and 5%, with a battery saver that pauses the effects
 - Bluetooth devices and AirPods (with their battery) connecting and disconnecting
 - Downloads, Focus / Do Not Disturb, mic and camera in use, and a call timer
+- Three sizes: Small (beside the camera), Medium (just below it) and Large (drops down with details), with a live preview in Settings
 - On glass themes the pop-ups are glass too
+- Mac style (optional): Apple's look, animated icons that bounce and morph, the real battery level, and a font of their own. Each one works on its own, so you can mix them
 
 **Make it yours**
 - Ten themes, including Liquid and Clear Glass (real macOS Liquid Glass), Neon, Retro and Sunset, or make your own (background, gradient, neon edge, corners, font, colours) and share it with a code
 - Pick the tabs and their order, a compact size, floating tabs, and click or hover to open
+- Choose the spacing beside the camera (the gap by the camera and the room on the outside), and whether the notch has curved top corners or goes straight down, flush with the camera
+- Any font for the notch, including Apple's own (SF Pro)
 - Gestures: swipe on the notch to skip songs or change the volume, and choose what each swipe does
 - App icons to unlock, and sounds and animations to switch on or off
 - Notch Pet: a little creature (blob, cat, ghost or robot) that dances to your music, confetti when a timer ends, and Bubble Pop, a game in the notch

@@ -376,6 +376,7 @@ struct IslandFill: View {
 // The notch's outline without the top edge (the top sits against the top of the screen)
 struct IslandOutline: Shape {
     var bottom: CGFloat
+    var ears = earsOn()
     let ear: CGFloat = 8
     var animatableData: CGFloat {
         get { return bottom }
@@ -385,12 +386,12 @@ struct IslandOutline: Shape {
         var p = Path()
         let e = ear
         let b = min(bottom, (r.height - e) / 2)
-        p.move(to: CGPoint(x: r.minX + e, y: r.minY + e))
+        p.move(to: CGPoint(x: r.minX + e, y: ears ? r.minY + e : r.minY))
         p.addLine(to: CGPoint(x: r.minX + e, y: r.maxY - b))
         p.addQuadCurve(to: CGPoint(x: r.minX + e + b, y: r.maxY), control: CGPoint(x: r.minX + e, y: r.maxY))
         p.addLine(to: CGPoint(x: r.maxX - e - b, y: r.maxY))
         p.addQuadCurve(to: CGPoint(x: r.maxX - e, y: r.maxY - b), control: CGPoint(x: r.maxX - e, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - e, y: r.minY + e))
+        p.addLine(to: CGPoint(x: r.maxX - e, y: ears ? r.minY + e : r.minY))
         return p
     }
 }

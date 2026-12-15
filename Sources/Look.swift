@@ -43,7 +43,7 @@ func mainColourHex(_ img: NSImage) -> String? {
 }
 
 // Colour for each kind of pop-up icon.
-func popupColour(_ icon: String) -> Color {
+func popupColour(_ icon: String, fallback: Color = amber) -> Color {
     if icon.hasPrefix("bolt") { return Color(red: 0.25, green: 0.85, blue: 0.45) }                       // charging
     if icon == "battery.25" || icon.hasPrefix("mic.slash") { return Color(red: 1, green: 0.36, blue: 0.36) } // low battery, mic muted
     if icon == "mic.fill" { return Color.orange }
@@ -54,5 +54,5 @@ func popupColour(_ icon: String) -> Color {
     if icon.hasPrefix("battery") || icon.hasPrefix("capslock") || icon.hasPrefix("airpods") || icon == "headphones" {
         return Color(white: 0.9)
     }
-    return amber
+    return fallback
 }

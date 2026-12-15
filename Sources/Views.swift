@@ -69,8 +69,13 @@ struct Waveform: NSViewRepresentable {
 }
 
 // The island's outline: flat top that curves out into the menu bar ("ears"), rounded bottom.
+// Themes & Appearance > Curved top corners: off draws the notch straight down from the top, flush with the camera.
+// (The ears only change the outline, not the layout, so the icons stay exactly where they are.)
+func earsOn() -> Bool { return UserDefaults.standard.object(forKey: "look.ears") as? Bool ?? true }
+
 struct IslandShape: Shape {
     var bottom: CGFloat
+    var ears = earsOn()
     let ear: CGFloat = 8
     var animatableData: CGFloat {
         get { return bottom }
@@ -80,14 +85,22 @@ struct IslandShape: Shape {
         var p = Path()
         let e = ear
         let b = min(bottom, (r.height - e) / 2)
-        p.move(to: CGPoint(x: r.minX, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.minX + e, y: r.minY + e), control: CGPoint(x: r.minX + e, y: r.minY))
+        if ears {
+            p.move(to: CGPoint(x: r.minX, y: r.minY))
+            p.addQuadCurve(to: CGPoint(x: r.minX + e, y: r.minY + e), control: CGPoint(x: r.minX + e, y: r.minY))
+        } else {
+            p.move(to: CGPoint(x: r.minX + e, y: r.minY))
+        }
         p.addLine(to: CGPoint(x: r.minX + e, y: r.maxY - b))
         p.addQuadCurve(to: CGPoint(x: r.minX + e + b, y: r.maxY), control: CGPoint(x: r.minX + e, y: r.maxY))
         p.addLine(to: CGPoint(x: r.maxX - e - b, y: r.maxY))
         p.addQuadCurve(to: CGPoint(x: r.maxX - e, y: r.maxY - b), control: CGPoint(x: r.maxX - e, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - e, y: r.minY + e))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - e, y: r.minY))
+        if ears {
+            p.addLine(to: CGPoint(x: r.maxX - e, y: r.minY + e))
+            p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - e, y: r.minY))
+        } else {
+            p.addLine(to: CGPoint(x: r.maxX - e, y: r.minY))
+        }
         p.closeSubpath()
         return p
     }

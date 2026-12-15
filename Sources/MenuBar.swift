@@ -164,7 +164,7 @@ final class MenuBarHider: NSObject {
 }
 
 func mbarLog(_ s: String) {
-    let url = URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Computer stuff/MyNotch/build/menubar-log.txt")
+    let url = diagnosticLog("menubar-log.txt")
     let line = "\(Date()): \(s)\n"
     if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
     else { try? line.write(to: url, atomically: true, encoding: .utf8) }

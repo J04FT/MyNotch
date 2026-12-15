@@ -161,8 +161,8 @@ enum NotchPage: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .general: return "on off show hide login start open hover click delay pull battery low saver low power rest locked sleep screens external monitor full screen drawn notch width permissions accessibility full disk access automation camera calendar screen recording update updates version welcome tour"
-        case .layout: return "layout tabs order hide show left right side tab bar bottom floating names icons compact regular size width open on cog closed notch album art waveform beside camera"
-        case .popups: return "pop-ups popups notifications small medium large size example colour coloured icons caps lock charging fully charged low battery downloads mic camera focus do not disturb bluetooth airpods brightness keyboard light volume keys call timer song changes rain glass"
+        case .layout: return "layout tabs order hide show left right side tab bar bottom floating names icons compact regular size width open on cog closed notch album art waveform beside camera gap spacing room outside edge icons hidden under camera white test hover click delay screens external monitor full screen"
+        case .popups: return "pop-ups popups notifications mac style apple native animated icons bounce battery level font sf pro small medium large size example colour coloured icons caps lock charging fully charged low battery downloads mic camera focus do not disturb bluetooth airpods brightness keyboard light volume keys call timer song changes rain glass"
         case .gestures: return "gestures swipe trackpad two fingers scroll wheel mouse volume skip next previous song play pause mute sensitivity"
         case .menubar: return "menu bar icons hide hidden bartender ice hidden bar divider status items notch covers behind"
         case .shortcuts: return "shortcuts keyboard hotkey control option mute mic clipboard text selected actions action ring magnify radial menu"
@@ -171,7 +171,7 @@ enum NotchPage: String, CaseIterable, Identifiable {
         case .tools: return "tools buttons timer timers presets pomodoro focus break teleprompter prompter script emoji calculator calc translate copy text mirror colour picker game quick launch apps websites shortcuts battery glance"
         case .shelf: return "shelf files airdrop zip grid pin screenshots clipboard history copies pins watch folder downloads"
         case .themes: return "themes presets look neon glass retro minimal sunset ocean forest candy save share code import export"
-        case .appearance: return "themes presets look neon retro minimal sunset ocean forest candy save share code import export appearance glass bottom liquid clear dark gradient accent colour color background edge neon corners font rounded serif mono app icon icons gold ruby secret"
+        case .appearance: return "themes presets look neon retro minimal sunset ocean forest candy save share code import export appearance glass bottom liquid clear dark gradient accent colour color background edge neon corners curved top corners ears flush straight font rounded serif mono sf pro mac system app icon icons gold ruby secret"
         case .effects: return "animations animation bouncy jelly smooth snappy slow speed pop-ups slide fade zoom spin sounds sound effects 8-bit volume chime"
         case .toys: return "notch pet toys cat blob ghost robot dance sleep confetti celebrate game bubble pop score fun"
         case .lock: return "lock screen widgets clock weather photo text calendar reminders battery timer now playing lyrics album art pomodoro glass"
@@ -336,6 +336,7 @@ struct PageHero: View {      // (the title now sits in the bar at the top of the
 struct PinnedPreview: View {
     @ObservedObject var m: Model
     let page: NotchPage
+    @AppStorage("popupStyle") var popupStyle = "small"      // Large and Medium pop-ups need more room
     var body: some View {
         Group {
             switch page {
@@ -343,7 +344,7 @@ struct PinnedPreview: View {
             case .layout: PreviewDesk(height: 70) { TabStripPreview() }
             case .effects: PreviewDesk(height: 150) { AnimationPreview() }
             case .gestures: PreviewDesk(height: 150) { GesturePreview() }
-            case .popups: PreviewDesk(height: 76) { PopupPreview(m: m) }
+            case .popups: PreviewDesk(height: popupStyle == "large" ? 130 : (popupStyle == "medium" ? 104 : 76)) { PopupPreview(m: m) }
             default: EmptyView()
             }
         }
@@ -514,42 +515,121 @@ struct OpenNotchPreview: View {
 struct PopupPreview: View {
     @ObservedObject var m: Model
     @AppStorage("feat.colourPopups") var colours = true
+    @AppStorage("popupStyle") var style = "small"            // Small, Medium or Large
+    // redraw straight away when a Style option changes
+    @AppStorage("popup.mac") var mac = false
+    @AppStorage("popup.anim") var anim = false
+    @AppStorage("popup.battLevel") var battLevel = false
+    @AppStorage("popup.ownFont") var ownFont = false
+    @AppStorage("popup.font") var popupFontName = "default"
+    @ObservedObject var theme = ThemeStore.shared       // the font follows the theme
     let samples: [(String, String, String)] = [("bolt.fill", "Charging", "82%"), ("capslock.fill", "Caps Lock on", ""),
                                                ("cloud.rain.fill", "Rain in 20 min", ""), ("airpodspro", "AirPods Pro", "L 80%  R 75%"),
                                                ("moon.fill", "Do Not Disturb on", ""), ("battery.25", "Low battery", "18%"),
                                                ("mic.slash.fill", "Mic muted", ""), ("camera.viewfinder", "Screenshot", "on the shelf")]
+
+    // the sample's icon, drawn the same way as a real pop-up's (PopupIcon)
+    @ViewBuilder
+    func icon(_ s: (String, String, String), size: CGFloat, large: Bool) -> some View {
+        let colour = colours ? popupColour(s.0, fallback: mac ? .white : amber) : (mac ? Color.white : amber)
+        let sym = popupSymbol(s.0, s.2)
+        if mac {
+            Image(systemName: sym)
+                .font(.system(size: large ? 22 : 14, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundColor(colour)
+                .frame(width: size, height: size)
+                .background(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).fill(Color.white.opacity(large ? 0.1 : 0)))
+                .modifier(PopupSymbolFX(value: s.1))
+        } else if large {
+            Image(systemName: sym).font(.system(size: 17, weight: .bold)).foregroundColor(colour)
+                .frame(width: size, height: size).background(Circle().fill(colour.opacity(0.2)))
+                .modifier(PopupSymbolFX(value: s.1))
+        } else {
+            Image(systemName: sym)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(Color.black.opacity(0.85))
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(colour))
+                .modifier(PopupSymbolFX(value: s.1))
+        }
+    }
+
     var body: some View {
         TimelineView(.periodic(from: Date(), by: 2.2)) { ctx in
             let i = Int(ctx.date.timeIntervalSince1970 / 2.2) % samples.count
             let s = samples[i]
             ZStack {
-                HStack(spacing: 0) {
-                    HStack {
-                        Spacer(minLength: 0)
-                        Image(systemName: s.0)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(Color.black.opacity(0.85))
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(colours ? popupColour(s.0) : amber))
+                if style == "small" {
+                    // beside the camera
+                    HStack(spacing: 0) {
+                        HStack {
+                            Spacer(minLength: 0)
+                            icon(s, size: 20, large: false)
+                        }
+                        .frame(width: 70)
+                        .padding(.trailing, 6)
+                        Color.clear.frame(width: 160)            // where the camera is
+                        HStack(spacing: 8) {
+                            Text(s.1).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1)
+                            if !s.2.isEmpty { Text(s.2).font(pfont(12)).foregroundColor(popupDetailColour()).lineLimit(1) }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: 210)
+                        .padding(.leading, 6)
                     }
-                    .frame(width: 70)
-                    .padding(.trailing, 6)
-                    Color.clear.frame(width: 160)            // where the camera is
-                    HStack(spacing: 8) {
-                        Text(s.1).font(mono(13, .semibold)).foregroundColor(.white).lineLimit(1)
-                        if !s.2.isEmpty { Text(s.2).font(mono(12)).foregroundColor(dim).lineLimit(1) }
-                        Spacer(minLength: 0)
+                    .frame(height: 32)
+                    .padding(.horizontal, 8)
+                    .background(IslandShape(bottom: 10).fill(Color.black))
+                    .id(anim ? 0 : i)          // with animated icons it stays the same pop-up, so the icon can bounce and morph
+                    .transition(.opacity)
+                } else {
+                    // Medium and Large drop down below the camera
+                    let large = style == "large"
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: 32)           // the camera
+                        Group {
+                            if large {
+                                HStack(spacing: 12) {
+                                    icon(s, size: 40, large: true)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(s.1).font(pfont(15, .semibold)).foregroundColor(.white).lineLimit(1)
+                                        if !s.2.isEmpty {
+                                            Text(s.2).font(pfont(12.5, mac ? .regular : .medium)).foregroundColor(popupDetailColour()).lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 8)
+                                    if let pct = firstPercent(s.2) {
+                                        let colour = colours ? popupColour(s.0, fallback: mac ? .white : amber) : (mac ? Color.white : amber)
+                                        ZStack {
+                                            Circle().stroke(Color.white.opacity(0.15), lineWidth: 3)
+                                            Circle().trim(from: 0, to: CGFloat(pct) / 100).stroke(colour, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                                .rotationEffect(.degrees(-90))
+                                        }
+                                        .frame(width: 26, height: 26)
+                                    }
+                                }
+                                .padding(.horizontal, 18)
+                            } else {
+                                HStack(spacing: 8) {
+                                    icon(s, size: 22, large: false)
+                                    Text(s.1).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1)
+                                    if !s.2.isEmpty { Text(s.2).font(pfont(12)).foregroundColor(popupDetailColour()).lineLimit(1) }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                        }
+                        .frame(height: large ? 56 : 30)
+                        .padding(.bottom, large ? 6 : 4)
                     }
-                    .frame(width: 210)
-                    .padding(.leading, 6)
+                    .frame(width: large ? 330 : 260)
+                    .background(IslandShape(bottom: large ? 22 : 14).fill(Color.black))
+                    .id(anim ? 0 : i)
+                    .transition(.opacity)
                 }
-                .frame(height: 32)
-                .padding(.horizontal, 8)
-                .background(IslandShape(bottom: 10).fill(Color.black))
-                .id(i)
-                .transition(.opacity)
             }
             .animation(.easeInOut(duration: 0.35), value: i)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: style)
         }
     }
 }
@@ -1180,7 +1260,7 @@ struct AboutPage: View {
                     AboutCard(symbol: "tray.full.fill", colour: .teal, title: "Shelf & Clipboard",
                               detail: "Park files, zip and shrink them, catch screenshots and downloads, and keep your last copies.")
                     AboutCard(symbol: "bell.badge.fill", colour: .red, title: "Pop-ups",
-                              detail: "Volume, brightness, battery, downloads, calls, Focus, AirPods and rain, beside the camera.")
+                              detail: "Volume, brightness, battery, downloads, calls, Focus, AirPods and rain, in three sizes, MyNotch or Mac style.")
                     AboutCard(symbol: "command", colour: .gray, title: "Shortcuts",
                               detail: "Mute your mic, open the clipboard, act on selected text, and the Action Ring around your pointer.")
                     AboutCard(symbol: "menubar.rectangle", colour: .brown, title: "Menu bar",

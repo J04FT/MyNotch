@@ -255,6 +255,9 @@ final class Model: ObservableObject {
     @Published var spotifyVol: Int? = nil
     @Published var musicVol: Int? = nil
     @Published var toastTint: Color? = nil     // a pop-up with its own colour (the colour picker)
+    @Published var toastAppIcon: NSImage? = nil    // a notification: the app it came from
+    @Published var toastBounce = 0                 // animated icons: bumped just after a pop-up appears, so its icon bounces
+    var toastAppURL: URL? = nil                    // …and clicking the pop-up opens that app
     func volLevelForPanel() -> Float { return macVolume()?.0 ?? 0 }
     @Published var islandTab = "music"     // "music" or "shelf"
     @Published var shelfTarget = false     // a file is being dragged over the shelf
@@ -298,6 +301,9 @@ final class Model: ObservableObject {
     @Published var party: Date? = nil
     @Published var keepOpen = false        // opened by a shortcut: don't close until the pointer has been in it
     @Published var callStart: Date? = nil  // on a call (FaceTime, Zoom, Teams…): when it started
+    // how wide the things beside the camera really are, measured as they're drawn (see islandSide)
+    @Published var sideL: CGFloat = 0
+    @Published var sideR: CGFloat = 0
     @Published var paused = false          // Mac locked or asleep: background work rests
     @Published var wallBright = 0.3        // how bright the wallpaper is behind the notch (adaptive glass)
     @Published var selText = ""            // text you selected, for the text actions
@@ -484,17 +490,24 @@ final class Model: ObservableObject {
     }
 
     // A short message that drops out of the notch for a moment.
-    func toast(_ icon: String, _ text: String, _ detail: String = "", sound: String = "popup") {
+    func toast(_ icon: String, _ text: String, _ detail: String = "", sound: String = "popup",
+               appIcon: NSImage? = nil, appURL: URL? = nil, seconds: Double = 2.6) {
         if sound != "none" { playSound(icon == "music.note" ? "song" : sound) }
         toastWork?.cancel()
         toastArt = false
         toastIcon = icon
         toastTint = nil
+        toastAppIcon = appIcon
+        toastAppURL = appURL
         toastText = text
         toastDetail = detail
-        let w = DispatchWorkItem { [weak self] in self?.toastText = "" }
+        let w = DispatchWorkItem { [weak self] in
+            self?.toastText = ""
+            self?.toastAppURL = nil
+        }
         toastWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.toastBounce += 1 }
     }
 
     // Jump to a point in the song (dragging the progress bar)

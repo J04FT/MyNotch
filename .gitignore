@@ -33,3 +33,43 @@ spotify.json
 # private: old copies of the code kept before big changes
 Backups/
 
+
+# Passwords, keys and sign-ins: never upload
+.env
+.env.*
+*.pfx
+*.p8
+*.cer
+*.csr
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
+*.jks
+secrets.*
+credentials*
+client_secret*
+*token*.json
+
+# Logs and checks from your own Mac (they can show which apps you use)
+dockcheck.txt
+*.log
+
+# Screenshots and other uploads (only the finished demo.gif goes online)
+Screenshot*.png
+Screen Recording*
+uploads/
+*.gif
+!demo.gif
+
+# Xcode leftovers
+DerivedData/
+*.dSYM/
+*.xcuserstate
+
+# AI helper folders and notes (can hold paths and chats from your Mac)
+.claude/
+.codex/
+.copilot/
+CLAUDE.md
+AGENTS.md

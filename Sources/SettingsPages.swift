@@ -177,6 +177,9 @@ struct GeneralPage2: View {
                 SectionTitle("Quick switches")
             }
             Section {
+                WhatsNewRow(symbol: "apple.logo", colour: .gray, title: "Mac style pop-ups", detail: "Apple's look, animated icons, the real battery level and their own font, each one optional. In Pop-ups.")
+                WhatsNewRow(symbol: "camera.metering.center.weighted", colour: .teal, title: "Spacing beside the camera", detail: "Icons never slip under the camera now. Set the gap and the room on the outside in Layout.")
+                WhatsNewRow(symbol: "rectangle.topthird.inset.filled", colour: .indigo, title: "Straight or curved corners", detail: "Turn off Curved top corners in Themes & Appearance for a notch flush with the camera.")
                 WhatsNewRow(symbol: "menubar.rectangle", colour: .brown, title: "Menu bar manager", detail: "Hide menu bar icons and reach the ones behind the notch. Turn it on in Menu Bar.")
                 WhatsNewRow(symbol: "lock.fill", colour: .indigo, title: "Lock screen gallery", detail: "Pick lock screen widgets from live previews, including your day as a timeline.")
                 WhatsNewRow(symbol: "drop.fill", colour: .cyan, title: "Glass", detail: "Black at the camera, fading into Liquid Glass. Fine-tune it in Themes & Appearance.")
@@ -233,6 +236,18 @@ struct GeneralPage2: View {
 struct PopupsPage: View {
     @ObservedObject var m: Model
     @AppStorage("popupStyle") var style = "small"
+    @AppStorage("popup.mac") var mac = false
+    @AppStorage("popup.anim") var anim = false
+    @AppStorage("popup.battLevel") var battLevel = false
+    @AppStorage("popup.ownFont") var ownFont = false
+    @AppStorage("popup.font") var popupFontName = "default"
+    func setAll(_ on: Bool) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            mac = on; anim = on; battLevel = on
+            ownFont = on
+            if on { popupFontName = "default" }        // Apple's own font
+        }
+    }
     var body: some View {
         Form {
             Section {
@@ -257,6 +272,53 @@ struct PopupsPage: View {
                 }
             } header: {
                 SectionTitle("Look")
+            }
+            Section {
+                Picker("Style", selection: $mac) {
+                    Text("MyNotch").tag(false)
+                    Text("Mac").tag(true)
+                }
+                .pickerStyle(.segmented)
+                Text(mac ? "Like macOS's own pop-ups: a clean icon, soft white text and white Control Center style bars."
+                         : "MyNotch's look: icons in coloured circles and bars in your accent colour.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle(isOn: $anim) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Animated icons")
+                        Text("Apple's moving icons: they bounce in, morph when they change, and the speaker's waves fill with the volume.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle(isOn: $battLevel) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Real battery level")
+                        Text("The battery icon fills to your actual charge.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle(isOn: $ownFont) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pop-ups use their own font")
+                        Text("Otherwise they use the notch's font, from Themes & Appearance.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if ownFont {
+                    Picker("Pop-up font", selection: $popupFontName) {
+                        Text("Mac (SF Pro)").tag("default")
+                        Text("Rounded").tag("rounded")
+                        Text("Monospaced").tag("mono")
+                        Text("Serif").tag("serif")
+                    }
+                }
+                HStack {
+                    Button("Make It All Mac Style") { setAll(true) }
+                    Spacer()
+                    Button("Back to MyNotch Style") { setAll(false) }
+                }
+            } header: {
+                SectionTitle("Style")
+            } footer: {
+                Text("Each one works on its own, so you can mix them, like the MyNotch look with Apple's animated icons.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 FeatureToggle("songPopup", "Song changes", "The new song's art and name")
@@ -750,8 +812,15 @@ struct AppearancePage2: View {
                         Text("Round").font(.caption).foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
                     }
                 }
+                Toggle(isOn: Binding(get: { earsOn() }, set: { UserDefaults.standard.set($0, forKey: "look.ears"); store.objectWillChange.send() })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Curved top corners")
+                        Text("Little curves where the notch meets the menu bar. Off, it goes straight down, flush with the camera.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Picker("Font", selection: Binding(get: { store.active.font }, set: { v in store.update { $0.font = v } })) {
-                    Text("System").tag("default")
+                    Text("Mac (SF Pro)").tag("default")
                     Text("Rounded").tag("rounded")
                     Text("Monospaced").tag("mono")
                     Text("Serif").tag("serif")

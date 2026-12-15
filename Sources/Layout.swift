@@ -96,6 +96,7 @@ final class LayoutStore: ObservableObject {
         for id in allToolIDs where !tools.contains(where: { $0.id == id }) { tools.append(ToolConf(id: id)) }     // new tools from updates
         if !tabs.contains(where: { $0.id == "stats" }) { tabs.append(TabConf(id: "stats", right: true)) }
         if !tabs.contains(where: { $0.id == "menubar" }) { tabs.append(TabConf(id: "menubar", right: true)) }
+        tabs.removeAll { $0.id == "notifs" }           // the Notifications tab was taken out
         if !tabs.contains(where: { $0.id == "weather" }) { tabs.append(TabConf(id: "weather", shown: !Rain.town.isEmpty, right: false)) }
         subs.append($tabs.dropFirst().sink { t in
             if let d = try? JSONEncoder().encode(t) { UserDefaults.standard.set(d, forKey: "layout.tabs") }
@@ -231,6 +232,8 @@ struct LayoutPage: View {
                 Section(header: SectionTitle("Beside the camera (closed notch)")) {
                     Toggle("Album art while music plays", isOn: $closedArt)
                     Toggle("Waveform while music plays", isOn: $closedWave)
+                    SizeSlider(title: "Gap by the camera", key: "camGap", range: 2...20, def: 6, low: "Close", high: "Far")
+                    SizeSlider(title: "Room on the outside", key: "outGap", range: 2...30, def: 10, low: "Tight", high: "Roomy")
                     Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: "closedWaveAnim") },
                                          set: { UserDefaults.standard.set($0, forKey: "closedWaveAnim"); m.objectWillChange.send() })) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -243,6 +246,14 @@ struct LayoutPage: View {
                     FeatureToggle("externalNotch", "Draw a notch on screens without one", "When the screen with the menu bar has no notch (like an external monitor)")
                     SizeSlider(title: "Drawn notch width", key: "fake", range: 140...260, def: 180, low: "Narrow", high: "Wide")
                     FeatureToggle("hideFullscreen", "Hide in full screen", "Videos and games get the whole screen")
+                    Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: "debug.white") },
+                                         set: { UserDefaults.standard.set($0, forKey: "debug.white"); m.objectWillChange.send() })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Test: make the closed notch white")
+                            Text("Shows exactly where MyNotch sits around your real camera. Switch it off when you're done.")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
                 }
                 Section {
                     HStack {
