@@ -2,6 +2,8 @@
 
 Turns the notch on your MacBook into a small control island. It stays the size of the real notch until something happens, or you point at it.
 
+![MyNotch in action](demo.gif)
+
 ☕ **Enjoying MyNotch? It's free, and you can [support it on Ko-fi](https://ko-fi.com/j04ft).**
 
 ## What it does
