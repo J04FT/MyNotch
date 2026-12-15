@@ -2,6 +2,8 @@
 
 Turns the notch on your MacBook into a small control island. It stays the size of the real notch until something happens, or you point at it.
 
+☕ **Enjoying MyNotch? It's free, and you can [support it on Ko-fi](https://ko-fi.com/j04ft).**
+
 ## What it does
 
 **Music (Spotify and Apple Music)**
@@ -144,4 +146,4 @@ MyNotch understands `mynotch://` links, so Shortcuts and other apps can control 
 
 MIT. You can use, change and share MyNotch, as long as you keep the copyright notice. See [LICENSE](LICENSE).
 
-Made by [J04FT](https://github.com/J04FT).
+Made by [J04FT](https://github.com/J04FT). If you like MyNotch, you can [support it on Ko-fi](https://ko-fi.com/j04ft).

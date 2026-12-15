@@ -1240,6 +1240,10 @@ struct AboutPage: View {
                             Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                         }
                         .buttonStyle(.bordered)
+                        Link(destination: URL(string: "https://ko-fi.com/j04ft")!) {
+                            Label("Support", systemImage: "heart.fill")
+                        }
+                        .buttonStyle(.bordered)
                         Button(action: reportBug) { Label("Report a Bug", systemImage: "ladybug.fill") }
                             .buttonStyle(.bordered)
                             .help("Opens a GitHub issue with your MyNotch and macOS versions filled in")
