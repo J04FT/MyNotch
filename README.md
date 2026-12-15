@@ -76,7 +76,7 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 
 ### Download (easiest)
 
-1. Go to **Releases** on this page and download `MyNotch.dmg`.
+1. Go to **Releases** on this page and download the `.dmg` file (for example `MyNotch-1.0.dmg`).
 2. Open it and drag MyNotch into Applications.
 3. The first time, macOS says it can't check the app (it isn't from the App Store). Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 
@@ -139,3 +139,9 @@ MyNotch understands `mynotch://` links, so Shortcuts and other apps can control 
 | `mynotch://focusoff` | Shows Focus as off |
 | `mynotch://timer/25` | Starts a 25 minute timer (`mynotch://timer` cancels it) |
 | `mynotch://popup/bell.fill/Hello/world` | Shows a pop-up (an SF Symbol name, text, detail) |
+
+## Licence
+
+MIT. You can use, change and share MyNotch, as long as you keep the copyright notice. See [LICENSE](LICENSE).
+
+Made by [J04FT](https://github.com/J04FT).
