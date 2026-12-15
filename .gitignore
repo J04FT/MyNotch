@@ -61,6 +61,7 @@ Screen Recording*
 uploads/
 *.gif
 !demo.gif
+!gifs/*.gif
 
 # Xcode leftovers
 DerivedData/

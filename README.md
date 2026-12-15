@@ -6,6 +6,16 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 
 ☕ **Enjoying MyNotch? It's free, and you can [support it on Ko-fi](https://ko-fi.com/j04ft).**
 
+## See more
+
+**Action Ring** (Control-Option-Space): buttons pop up in a ring round your pointer.
+
+![The Action Ring around the pointer](gifs/demo-action-ring.gif)
+
+**Text actions and translate** (Control-Option-C): select text anywhere, then search it, translate it, define it or change its case.
+
+![Text actions and translate in the notch](gifs/demo-text-actions.gif)
+
 ## What it does
 
 **Music (Spotify and Apple Music)**
