@@ -13,8 +13,29 @@ func hotkeyPressed(_ id: UInt32) {
     case 3: if feature("textActions") { grabSelection() }                             // Ctrl+Opt+C
     case 4: if feature("actionRing") { ActionRing.shared.toggle() }                   // Ctrl+Opt+Space
     case 5: MenuBarHider.shared.toggle()                                              // Ctrl+Opt+M
+    case 6: if feature("likeHotkey") { likeFromKeyboard() }                           // Ctrl+Opt+L
+    case 7: if feature("playlistHotkey") { playlistFromKeyboard() }                   // Ctrl+Opt+P
     default: break
     }
+}
+
+// Ctrl+Opt+L: like (or unlike) the song playing, with a pop-up so you know it worked
+func likeFromKeyboard() {
+    let m = model
+    if !m.canLike { m.toast("music.note", "Nothing playing", "Play a song in Spotify or Music", sound: "none"); return }
+    let before = m.liked
+    m.toggleLike()
+    if m.liked == before { return }        // it couldn't (toggleLike already said why)
+    let place = m.np.app == "Music" ? "Favourites" : "Liked Songs"
+    m.toast(m.likeIcon, m.liked ? "Added to " + place : "Removed from " + place, m.np.title)
+}
+
+// Ctrl+Opt+P: open the notch on Music with the playlist list showing
+func playlistFromKeyboard() {
+    let m = model
+    if !m.canPlaylist { m.toast("music.note", "Nothing playing", "Play a song in Spotify or Music", sound: "none"); return }
+    island.openNotch(tab: "music", keep: true)
+    if !m.playlistPanel { m.togglePlaylistPanel() }
 }
 
 func startBatch2() {
@@ -34,6 +55,7 @@ func startBatch2() {
     RunLoop.main.add(slow, forMode: .common)
     AppIcons.applySaved()
     MenuBarHider.shared.start()          // Settings > Menu Bar
+    UpdateAlert.shared.start()           // a pop-up when a new version is on GitHub
 }
 
 func setPaused(_ on: Bool) {

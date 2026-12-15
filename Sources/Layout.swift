@@ -261,7 +261,7 @@ struct LayoutPage: View {
                         Button("Put Everything Back") {
                             l.tabs = [TabConf(id: "music"), TabConf(id: "today"), TabConf(id: "notes"), TabConf(id: "tools", right: true), TabConf(id: "shelf", right: true)]
                             l.tools = allToolIDs.map { ToolConf(id: $0) }
-                            for k in ["openOn", "compact", "tabBar", "tabNames", "cog", "music.shuffle", "music.sound", "music.date", "closed.art", "closed.wave", "tools.timer", "tools.launch"] {
+                            for k in ["openOn", "compact", "tabBar", "tabNames", "cog", "music.shuffle", "music.sound", "music.date", "music.like", "music.playlist", "closed.art", "closed.wave", "tools.timer", "tools.launch"] {
                                 UserDefaults.standard.removeObject(forKey: "layout." + k)
                             }
                         }

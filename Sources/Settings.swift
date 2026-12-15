@@ -1193,7 +1193,7 @@ struct MusicPage: View {
                 } header: {
                     SectionTitle("Spotify \"Up next\" (optional)")
                 } footer: {
-                    Text("Hover the skip button in the notch to see the next song. Your sign-in stays on this Mac.")
+                    Text("Hover the skip button in the notch to see the next song, and use the heart to like songs and the playlist button to add them to a playlist. If either asks you to reconnect, press Connect again. Your sign-in stays on this Mac.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1240,6 +1240,11 @@ struct AboutPage: View {
                             Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                         }
                         .buttonStyle(.bordered)
+                        Link(destination: URL(string: discordURL)!) {
+                            Label("Discord", systemImage: "bubble.left.and.bubble.right.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .help("Join the MyApps Discord for help, ideas and to show your setup")
                         Link(destination: URL(string: "https://ko-fi.com/j04ft")!) {
                             Label("Support", systemImage: "heart.fill")
                         }
@@ -1256,7 +1261,7 @@ struct AboutPage: View {
                 // everything it does, in two columns
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], spacing: 12) {
                     AboutCard(symbol: "music.note", colour: .pink, title: "Music",
-                              detail: "Spotify and Apple Music with album art, lyrics, Up next, a volume for every app and a floating mini player.")
+                              detail: "Spotify and Apple Music with album art, lyrics, Up next, like and add-to-playlist buttons, a volume for every app and a mini player.")
                     AboutCard(symbol: "calendar", colour: .orange, title: "Today & Weather",
                               detail: "Your events and reminders as cards, the month, and the weather for the next hours and days.")
                     AboutCard(symbol: "square.grid.2x2.fill", colour: .blue, title: "Tools",
@@ -1266,7 +1271,7 @@ struct AboutPage: View {
                     AboutCard(symbol: "bell.badge.fill", colour: .red, title: "Pop-ups",
                               detail: "Volume, brightness, battery, downloads, calls, Focus, AirPods and rain, in three sizes, MyNotch or Mac style.")
                     AboutCard(symbol: "command", colour: .gray, title: "Shortcuts",
-                              detail: "Mute your mic, open the clipboard, act on selected text, and the Action Ring around your pointer.")
+                              detail: "Mute your mic, like a song, add it to a playlist, open the clipboard, act on selected text, and the Action Ring.")
                     AboutCard(symbol: "menubar.rectangle", colour: .brown, title: "Menu bar",
                               detail: "Hide the icons you don't need, and reach the ones stuck behind the notch.")
                     AboutCard(symbol: "gauge.with.dots.needle.67percent", colour: .green, title: "Stats",
@@ -1277,7 +1282,7 @@ struct AboutPage: View {
                               detail: "Now Playing, lyrics, the clock, weather, your day as a timeline and more, picked from a gallery.")
                 }
                 .frame(maxWidth: 620)
-                Text("Built with SwiftUI.").font(.caption).foregroundStyle(.tertiary)
+                Text("Built with SwiftUI. Tells you when a new version is out (General > Updates).").font(.caption).foregroundStyle(.tertiary)
                     .padding(.bottom, 16)
             }
             .frame(maxWidth: .infinity)
@@ -1355,6 +1360,9 @@ struct SizeSlider: View {
         }
     }
 }
+
+// The MyApps Discord (help, ideas, show your setup)
+let discordURL = "https://discord.gg/DHzJ6eA7z5"
 
 // Opens a new GitHub issue with the app and Mac details already filled in
 func reportBug() {

@@ -177,6 +177,16 @@ struct GeneralPage2: View {
                 SectionTitle("Quick switches")
             }
             Section {
+                WhatsNewRow(symbol: "arrow.down.circle.fill", colour: .blue, title: "Update pop-ups", detail: "A pop-up in the notch when a new version is out. Switch it off in General > Updates.")
+                WhatsNewRow(symbol: "keyboard", colour: .gray, title: "Music shortcuts", detail: "Control-Option-L likes the song, Control-Option-P adds it to a playlist. Change the keys of any shortcut in Shortcuts.")
+                WhatsNewRow(symbol: "heart.fill", colour: .pink, title: "Like and playlist buttons", detail: "A heart (Spotify) or star (Apple Music) beside repeat, and add-to-playlist beside shuffle. Hide either in Music. For Spotify, press Connect again in Music once.")
+                WhatsNewRow(symbol: "text.alignleft", colour: .orange, title: "Easier teleprompter", detail: "It closes by itself when your script ends. Stop it any time with Stop prompter, or from the menu bar icon.")
+                WhatsNewRow(symbol: "camera.metering.center.weighted", colour: .indigo, title: "Hides fully behind the camera", detail: "With nothing showing, the closed notch now sits right inside the real one, curved corners and all.")
+                WhatsNewRow(symbol: "bubble.left.and.bubble.right.fill", colour: .purple, title: "Join the Discord", detail: "Get help, suggest ideas and show off your setup. The link is in About.")
+            } header: {
+                SectionTitle("New in version 1.1")
+            }
+            Section {
                 WhatsNewRow(symbol: "apple.logo", colour: .gray, title: "Mac style pop-ups", detail: "Apple's look, animated icons, the real battery level and their own font, each one optional. In Pop-ups.")
                 WhatsNewRow(symbol: "camera.metering.center.weighted", colour: .teal, title: "Spacing beside the camera", detail: "Icons never slip under the camera now. Set the gap and the room on the outside in Layout.")
                 WhatsNewRow(symbol: "rectangle.topthird.inset.filled", colour: .indigo, title: "Straight or curved corners", detail: "Turn off Curved top corners in Themes & Appearance for a notch flush with the camera.")
@@ -189,7 +199,7 @@ struct GeneralPage2: View {
                 WhatsNewRow(symbol: "slider.horizontal.3", colour: .pink, title: "Volume for every app", detail: "In the Music tab's sound panel, up to 150%.")
                 WhatsNewRow(symbol: "phone.fill", colour: .green, title: "Call timer", detail: "How long you've been on a call, beside the camera.")
             } header: {
-                SectionTitle("New in version \(appVersion)")
+                SectionTitle("Version 1.0")
             }
             Section(header: SectionTitle("Battery saver")) {
                 Toggle(isOn: Binding(get: { saverAuto }, set: { saverAuto = $0; Saver.check() })) {
@@ -224,6 +234,7 @@ struct GeneralPage2: View {
                 HStack {
                     Button("Show the Welcome Tour") { WelcomeWindow.shared.open() }
                     Spacer()
+                    Link("Join the Discord", destination: URL(string: discordURL)!)
                     Button("Report a Bug…") { reportBug() }
                 }
             }
@@ -357,16 +368,18 @@ struct ShortcutsPage: View {
     var body: some View {
         Form {
             Section {
-                ShortcutRow(keys: "⌃ ⌥ A", title: "Mute or unmute your mic", key: "", detail: "Always on")
-                ShortcutRow(keys: "⌃ ⌥ V", title: "Open your clipboard history", key: "clipHotkey")
-                ShortcutRow(keys: "⌃ ⌥ C", title: "Actions for the text you've selected", key: "textActions",
+                ShortcutRow(id: 1, title: "Mute or unmute your mic", key: "", detail: "Always on")
+                ShortcutRow(id: 2, title: "Open your clipboard history", key: "clipHotkey")
+                ShortcutRow(id: 3, title: "Actions for the text you've selected", key: "textActions",
                             detail: "Search, translate, define, copy as plain text, or change it to UPPER, lower or Title case")
-                ShortcutRow(keys: "⌃ ⌥ Space", title: "The Action Ring", key: "actionRing", detail: "Buttons that pop up around your pointer")
-                ShortcutRow(keys: "⌃ ⌥ M", title: "Show or hide your hidden menu bar icons", key: "", detail: "When hiding is on in Menu Bar")
+                ShortcutRow(id: 4, title: "The Action Ring", key: "actionRing", detail: "Buttons that pop up around your pointer")
+                ShortcutRow(id: 5, title: "Show or hide your hidden menu bar icons", key: "", detail: "When hiding is on in Menu Bar")
+                ShortcutRow(id: 6, title: "Like the song playing", key: "likeHotkey", detail: "Spotify's Liked Songs, or an Apple Music favourite. Press again to undo")
+                ShortcutRow(id: 7, title: "Add the song playing to a playlist", key: "playlistHotkey", detail: "Opens the notch with your playlists")
             } header: {
                 SectionTitle("Keyboard shortcuts")
             } footer: {
-                Text("They work in any app. They need Accessibility (General > Permissions).").font(.caption).foregroundStyle(.secondary)
+                Text("They work in any app. Click a shortcut to change its keys, or the arrow to put it back. Switching one off frees its keys for your other apps.").font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Toggle(isOn: $magnify) {
@@ -406,20 +419,18 @@ struct ShortcutsPage: View {
 }
 
 struct ShortcutRow: View {
-    let keys: String
+    let id: UInt32            // which shortcut (Hotkeys.swift)
     let title: String
     let key: String           // "" = can't be switched off
     var detail: String = ""
     @AppStorage var on: Bool
-    init(keys: String, title: String, key: String, detail: String = "") {
-        self.keys = keys; self.title = title; self.key = key; self.detail = detail
+    init(id: UInt32, title: String, key: String, detail: String = "") {
+        self.id = id; self.title = title; self.key = key; self.detail = detail
         _on = AppStorage(wrappedValue: true, "feat." + (key.isEmpty ? "micHotkey" : key))
     }
     var body: some View {
         HStack(spacing: 12) {
-            Text(keys).font(.system(size: 12, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 8).frame(minWidth: 74, minHeight: 24)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.08)))
+            HotkeyRecorder(id: id)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundColor(.secondary) }
@@ -439,6 +450,8 @@ struct MusicPage2: View {
     @AppStorage("layout.music.shuffle") var shuffle = true
     @AppStorage("layout.music.sound") var sound = true
     @AppStorage("layout.music.date") var date = true
+    @AppStorage("layout.music.like") var likeBtn = true
+    @AppStorage("layout.music.playlist") var playlistBtn = true
     @AppStorage("mini.size") var miniSize = "player"
     var body: some View {
         Form {
@@ -476,6 +489,8 @@ struct MusicPage2: View {
                 Toggle("Shuffle and repeat", isOn: $shuffle)
                 Toggle("Volume and sound output (with a volume for every app)", isOn: $sound)
                 Toggle("Today's date (opens Calendar)", isOn: $date)
+                Toggle("Like (a heart for Spotify, a star for Apple Music)", isOn: $likeBtn)
+                Toggle("Add to playlist", isOn: $playlistBtn)
             }
             Section {
                 FeatureToggle("lyrics", "Lyrics", "The current line under the song (from LRCLIB)")
@@ -508,7 +523,7 @@ struct MusicPage2: View {
             } header: {
                 SectionTitle("Lyrics and Spotify \u{201C}Up next\u{201D}")
             } footer: {
-                Text("Spotify is optional: hover the skip button to see the next song.").font(.caption).foregroundStyle(.secondary)
+                Text("Spotify is optional: hover the skip button to see the next song, and use the heart to like songs and the playlist button to add them to a playlist. If either asks you to reconnect, press Connect again.").font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Picker("Size", selection: Binding(get: { miniSize }, set: { MiniPlayer.shared.setSize($0); miniSize = $0 })) {

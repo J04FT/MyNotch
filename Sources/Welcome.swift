@@ -10,6 +10,14 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
 
     static func showIfFirstTime() {
         if !UserDefaults.standard.bool(forKey: "welcome.done") {
+            // "Open MyNotch when I log in" starts switched on, so a quick click through the tour doesn't leave
+            // MyNotch gone after a restart. Only done once: if you turn it off, it stays off.
+            if !UserDefaults.standard.bool(forKey: "login.autoOn") {
+                UserDefaults.standard.set(true, forKey: "login.autoOn")
+                if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+                WelcomeStore.shared.login = SMAppService.mainApp.status == .enabled
+                SettingsForm.shared.login = SMAppService.mainApp.status == .enabled
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { shared.open() }
         }
     }
@@ -306,11 +314,14 @@ struct WelcomeDone: View {
                 WelcomeRow(symbol: "mic.slash.fill", colour: .red, title: "Control-Option-A", detail: "Mutes your microphone from anywhere.")
             }
             .frame(maxWidth: 420)
-            Button("Open Settings") {
-                WelcomeWindow.shared.close()
-                SettingsWindow.show()
+            HStack(spacing: 20) {
+                Button("Open Settings") {
+                    WelcomeWindow.shared.close()
+                    SettingsWindow.show()
+                }
+                .buttonStyle(.link)
+                Link("Join the Discord", destination: URL(string: discordURL)!)
             }
-            .buttonStyle(.link)
             Spacer(minLength: 0)
         }
     }

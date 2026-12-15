@@ -224,6 +224,7 @@ final class Model: ObservableObject {
             if !islandHover { releaseGlassFocus() }               // hand the keyboard back (Island.swift)
             if !islandHover && mirrorOn { mirrorOn = false }     // camera off when the notch closes
             if !islandHover && soundPanel { soundPanel = false }
+            if !islandHover && playlistPanel { playlistPanel = false }
             if !islandHover && customTimer { customTimer = false }
             if islandHover && !oldValue && feature("liveWave") && np.state == "playing" { AudioViz.shared.start() }
             if islandHover && !oldValue { refreshToggles() }
@@ -311,6 +312,11 @@ final class Model: ObservableObject {
     @Published var pomoOn = false          // Pomodoro running
     @Published var pomoBreak = false
     @Published var prompterOn = false      // teleprompter under the camera
+    @Published var liked = false           // the song playing is a favourite (Apple Music) or in Liked Songs (Spotify)
+    var likeKey = ""                       // which song `liked` is about
+    @Published var playlistPanel = false   // the "Add to playlist" list under the music controls
+    @Published var playlists: [PlaylistItem] = []
+    @Published var playlistNote = ""       // "Loading…" or why the list is empty
     @Published var miniOn = false          // floating mini player
     @Published var clipFilter = "all"      // clipboard: all, pinned, links, colours, images     // confetti inside the notch (Settings > Toys)
     @Published var toastIcon = ""
@@ -454,6 +460,7 @@ final class Model: ObservableObject {
                     self.lastSongKey = key
                 }
                 self.np = n
+                if key != self.likeKey { self.refreshLike() }       // a new song: is it liked?
                 self.loadLyrics(n)
                 self.npStamp = Date()
                 let before = self.artKey

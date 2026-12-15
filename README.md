@@ -24,6 +24,7 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 - Album art, title and artist, with a slide animation when the song changes
 - The slider, buttons and a soft glow take the colour of the album cover
 - A slider you can drag, play/pause and skip buttons, shuffle and repeat
+- A like button (a heart for Spotify's Liked Songs, a star for Apple Music favourites) and an add-to-playlist button
 - Lyrics: the current line under the song name (from LRCLIB)
 - Sound panel: your Mac's volume, a volume slider for every app playing sound (up to 150%), and which speakers or headphones to play through
 - "Up next" when you hover the skip button (Spotify, after connecting it in Settings)
@@ -35,6 +36,7 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 
 **Tools**
 - Study timer with a countdown beside the camera, your own timer presets, and Pomodoro
+- A teleprompter under the camera. Copy your script, press **Prompter** in Tools, then paste it. It closes by itself when the script ends, or press **Stop prompter** (or use the menu bar icon)
 - Quick toggles: Focus, Bluetooth, keep awake, dark mode, colour picker and webcam mirror
 - A calculator, an emoji picker, translate, a teleprompter under the camera, and copy text from anywhere on screen
 - Battery glance: your Mac, AirPods, mouse and keyboard
@@ -57,6 +59,10 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 - Control-Option-C: actions for the text you've selected (search, translate, define, change case and more)
 - Control-Option-Space: the Action Ring, buttons that pop up round your pointer (pick them in Settings)
 - Control-Option-M: show or hide your hidden menu bar icons
+- Control-Option-L: like the song playing (Spotify's Liked Songs or an Apple Music favourite)
+- Control-Option-P: add the song playing to a playlist
+
+Click any shortcut in **Settings > Shortcuts** to change its keys, or switch it off to free them for other apps.
 
 **Little pop-ups beside the camera**
 - Volume and brightness (they replace the normal macOS pop-ups), Caps Lock, charging, fully charged, and low battery warnings at 20%, 10% and 5%, with a battery saver that pauses the effects
@@ -125,11 +131,13 @@ Your Mac will ask for these. Each one is only for the feature listed; say no and
 
 ## Updating
 
+MyNotch checks GitHub a few times a day and shows a pop-up in the notch when a new version is out (switch it off in **Settings > General > Updates**). If you downloaded the DMG, get the new one from [Releases](https://github.com/J04FT/MyNotch/releases/latest).
+
 If you got MyNotch with `git clone`, use **Check for Updates…** in the menu bar icon (or Settings > General). It downloads the newest code, rebuilds and reopens by itself.
 
 ## Connecting Spotify (optional)
 
-Only needed for "Up next". Open **Settings > Music** and follow the three steps.
+Only needed for "Up next", the heart (Liked Songs) and the add-to-playlist button. Open **Settings > Music** and follow the three steps. If you connected Spotify before the heart was added, press **Connect** again once so Spotify can give MyNotch permission to save songs and add them to playlists.
 
 ## Privacy
 

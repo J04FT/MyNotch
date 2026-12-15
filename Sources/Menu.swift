@@ -20,6 +20,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         add(menu, "Show notch", #selector(toggleNotch)).state = model.islandOn ? .on : .off
         add(menu, "Check for Updates…", #selector(checkUpdates))
         add(menu, "Welcome Tour…", #selector(showWelcome))
+        add(menu, "Join the Discord…", #selector(openDiscord))
+        if model.prompterOn { add(menu, "Stop Teleprompter", #selector(stopPrompter)) }
         menu.addItem(.separator())
         add(menu, "Quit MyNotch", #selector(quit), key: "q")
     }
@@ -43,5 +45,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func toggleNotch() { model.setIsland(!model.islandOn) }
     @objc func checkUpdates() { Updater.shared.checkFromMenu() }
     @objc func showWelcome() { WelcomeWindow.shared.open() }
+    @objc func openDiscord() { if let u = URL(string: discordURL) { NSWorkspace.shared.open(u) } }
+    @objc func stopPrompter() { Prompter.shared.stop() }
     @objc func quit() { NSApp.terminate(nil) }
 }

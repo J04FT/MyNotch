@@ -60,6 +60,43 @@ enum Music {
         return best
     }
 
+    // ---- Like button ----
+    // Apple Music: the song's favourite star (older versions call it "loved"). Only asked when Music is already open.
+    static func musicFavourited() -> Bool {
+        if !isRunning("Music") { return false }
+        let out = script(["tell application \"Music\"", "try", "return (favorited of current track) as text", "on error",
+                          "try", "return (loved of current track) as text", "on error", "return \"false\"", "end try", "end try", "end tell"])
+        return out == "true"
+    }
+    static func setMusicFavourite(_ on: Bool) {
+        if !isRunning("Music") { return }
+        let v = on ? "true" : "false"
+        _ = script(["tell application \"Music\"", "try", "set favorited of current track to \(v)", "on error",
+                    "try", "set loved of current track to \(v)", "end try", "end try", "end tell"])
+    }
+    // Apple Music: your own playlists (not Smart ones, which can't be added to), and adding the song playing to one
+    static func musicPlaylists() -> [String] {
+        if !isRunning("Music") { return [] }
+        func ask(_ filter: String) -> [String] {
+            let out = script(["tell application \"Music\"", "try", "set ns to name of every user playlist\(filter)", "on error", "set ns to {}", "end try",
+                              "set AppleScript's text item delimiters to linefeed", "set t to ns as text", "set AppleScript's text item delimiters to \"\"", "return t", "end tell"])
+            return out.components(separatedBy: "\n").filter { !$0.isEmpty }
+        }
+        let own = ask(" whose smart is false")
+        return own.isEmpty ? ask("") : own
+    }
+    static func addToMusicPlaylist(_ name: String) -> Bool {
+        if !isRunning("Music") { return false }
+        let safe = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let out = script(["tell application \"Music\"", "try", "duplicate current track to playlist \"\(safe)\"", "return \"ok\"", "on error", "return \"fail\"", "end try", "end tell"])
+        return out == "ok"
+    }
+    // Spotify: the song's address (spotify:track:...), which the web API needs for Liked Songs
+    static func spotifyURI() -> String {
+        if !isRunning("Spotify") { return "" }
+        return script(["tell application \"Spotify\"", "try", "return spotify url of current track", "on error", "return \"\"", "end try", "end tell"])
+    }
+
     // Music hands over the picture itself, so save it once per song.
     static var artKey = ""
     static func musicArt(_ key: String) -> String {

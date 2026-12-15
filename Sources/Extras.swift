@@ -603,6 +603,11 @@ final class Prompter: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: "prompter.speed"); objectWillChange.send() }
     }
     func start() {
+        // No script: don't start (a blank strip you can't read or understand would just sit there)
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            model.toast("text.alignleft", "Add a script first", "Copy your text, then press Paste in the Prompter tab", sound: "none")
+            return
+        }
         offset = 0
         playing = true
         withAnimation(notchAnimation()) { model.prompterOn = true }
@@ -610,7 +615,11 @@ final class Prompter: ObservableObject {
         let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             guard let s = self, s.playing else { return }
             s.offset += CGFloat(s.speed / 30)
-            if s.textH > 0 && s.offset > s.textH { s.playing = false }      // the end
+            if s.textH > 0 && s.offset > s.textH + 30 {                     // the end: the last line has scrolled away
+                s.playing = false
+                // close the prompter by itself a moment later (unless you pressed Restart)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if !s.playing && s.timer != nil { s.stop() } }
+            }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -637,7 +646,7 @@ struct PrompterStrip: View {
     let height: CGFloat
     var body: some View {
         GeometryReader { g in
-            Text(script.isEmpty ? "Add your script in Settings > Tools, or copy it and click Paste." : script)
+            Text(script.isEmpty ? "No script yet. Copy your text, then press the clipboard button below." : script)
                 .font(.system(size: CGFloat(size), weight: .semibold, design: .rounded))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.center)
@@ -670,15 +679,22 @@ struct PrompterView: View {
                 BackToTools(m: m)
                 Spacer()
                 SmallToggle(icon: "tortoise.fill", on: false, tint: amber, help: "Slower") { p.speed = max(8, p.speed - 6) }
-                IslandButton(icon: p.playing ? "pause.fill" : "play.fill", tint: amber) { p.playing.toggle() }
+                IslandButton(icon: (m.prompterOn && p.playing) ? "pause.fill" : "play.fill", tint: amber) {
+                    if m.prompterOn { p.playing.toggle() } else { p.start() }
+                }
                 SmallToggle(icon: "hare.fill", on: false, tint: amber, help: "Faster") { p.speed = min(120, p.speed + 6) }
                 SmallToggle(icon: "arrow.counterclockwise", on: false, tint: amber, help: "Back to the start") { p.restart() }
                 SmallToggle(icon: "doc.on.clipboard", on: false, tint: amber, help: "Paste a script from the clipboard") { p.pasteScript() }
                 Spacer()
                 Button(action: { p.stop(); withAnimation(contentAnimation()) { m.islandTab = "tools" } }) {
-                    Text("Stop").font(mono(11, .semibold)).foregroundColor(dim)
+                    HStack(spacing: 4) {
+                        Image(systemName: m.prompterOn ? "stop.fill" : "xmark").font(.system(size: 9, weight: .bold))
+                        Text(m.prompterOn ? "Stop prompter" : "Close").font(mono(11, .semibold))
+                    }
+                    .foregroundColor(m.prompterOn ? Color.red : dim)
                 }
                 .buttonStyle(Press())
+                .help(m.prompterOn ? "Stop the teleprompter and close it" : "Back to Tools")
             }
             .frame(height: 30)
         }

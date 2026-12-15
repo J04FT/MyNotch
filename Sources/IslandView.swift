@@ -83,6 +83,11 @@ func popupDropShowing() -> Bool {
 
 func tabsAtBottom() -> Bool { return UserDefaults.standard.string(forKey: "layout.tabBar") == "bottom" }
 
+// How much smaller the closed notch is when there's nothing on it (no music, timer, call, pop-up...). Its curved
+// top corners then end right at the camera's edge, so none of the island pokes out beside the real notch.
+let restInsetW: CGFloat = 16
+let restInsetH: CGFloat = 2
+
 func islandSize(_ m: Model, _ notchW: CGFloat, _ notchH: CGFloat) -> CGSize {
     let playing = m.np.state == "playing"
     var w = notchW - 24, h = notchH      // idle: exactly the real notch (notchW includes a safety gap)
@@ -131,12 +136,13 @@ func islandSize(_ m: Model, _ notchW: CGFloat, _ notchH: CGFloat) -> CGSize {
         else if m.islandTab == "menubar" { h = notchH + menuBarHeight() }
         else if m.islandTab == "translate" { h = notchH + 4 + 128 + 12 }
         else if m.islandTab == "textactions" { h = notchH + 4 + 132 + 12 }
-        else { h = notchH + (m.np.title.isEmpty ? 112 : 138) + (m.dlActive ? 24 : 0) + (m.soundPanel ? soundPanelHeight(m) : 0) }
+        else { h = notchH + (m.np.title.isEmpty ? 112 : 138) + (m.dlActive ? 24 : 0) + (m.soundPanel ? soundPanelHeight(m) : 0) + (m.playlistPanel ? playlistPanelHeight(m) : 0) }
         if m.volShow && m.toastText.isEmpty { h += 34 }   // volume bar sits above the card while scrolling
         if m.islandTab == "music" && m.peekNext && !m.upNext.isEmpty { h += 24 }   // "Up next" line
         h = notchH + (h - notchH) * compactScale()     // Compact: everything below the camera is drawn smaller
         if tabsAtBottom() { h += barGap }      // the floating tab bar, just below the notch
     }
+    if !m.islandHover && w == notchW - 24 && h == notchH { w -= restInsetW; h -= restInsetH }   // at rest: smaller
     return CGSize(width: min(w, notchW + 2 * 270), height: min(h, notchH + 400))
 }
 
@@ -269,7 +275,10 @@ struct IslandView: View {
                 .padding(.trailing, m.islandHover ? 6 : camGap())
                 .padding(.leading, ((toastC || volC) && !drop) ? 10 : 0)
                 .frame(width: sideW, alignment: !m.islandHover ? .trailing : .center)      // closed: next to the camera
-                Color.clear.frame(width: notchW - 12)
+                // THE CLOSED-NOTCH BUG: this gap was always notchW - 12 wide, but a closed notch with nothing on it is
+                // narrower than that. The row stuck out past the island, and the island stretched to fit it, so it was
+                // drawn wider than set and poked out beside the camera. Now the gap is never wider than the island.
+                Color.clear.frame(width: min(notchW - 12, islandSize(m, notchW, notchH).width))
                 // THE BUG: this side used to be a Group. When nothing showed on the right (no music, timer or pet),
                 // a Group with nothing in it vanishes from the layout completely, so the gap for the camera slid
                 // over to the right and the icons on the left ended up under the real camera. A ZStack with a
@@ -460,7 +469,16 @@ struct IslandView: View {
                         }
                         .padding(.horizontal, 18)
                     }
+                    let showLike = m.canLike && layoutOn("music.like")
+                    let showList = m.canPlaylist && layoutOn("music.playlist")
                     HStack(spacing: 10) {
+                        // playlist on the left, heart on the right; if only one is shown, an empty space on the
+                        // other side keeps play/pause in the middle
+                        if showList {
+                            SmallToggle(icon: "text.badge.plus", on: m.playlistPanel, tint: m.tint, help: "Add to a playlist") { m.togglePlaylistPanel() }
+                        } else if showLike {
+                            Color.clear.frame(width: 24, height: 24)
+                        }
                         if layoutOn("music.shuffle") {
                             SmallToggle(icon: "shuffle", on: m.np.shuffle, tint: m.tint, help: "Shuffle") { m.toggleShuffle() }
                         }
@@ -476,6 +494,11 @@ struct IslandView: View {
                         if layoutOn("music.shuffle") {
                             SmallToggle(icon: m.np.repeatMode == "one" ? "repeat.1" : "repeat", on: m.np.repeatMode != "off", tint: m.tint,
                                         help: "Repeat (click again for one song)") { m.cycleRepeat() }
+                        }
+                        if showLike {
+                            SmallToggle(icon: m.likeIcon, on: m.liked, tint: m.tint, help: m.likeHelp) { m.toggleLike() }
+                        } else if showList {
+                            Color.clear.frame(width: 24, height: 24)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -500,7 +523,7 @@ struct IslandView: View {
                     .overlay(alignment: .trailing) {
                         if layoutOn("music.sound") {
                             SmallToggle(icon: "hifispeaker.2.fill", on: m.soundPanel, tint: m.tint, help: "Volumes and sound output") {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { m.soundPanel.toggle() }
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { m.soundPanel.toggle(); if m.soundPanel { m.playlistPanel = false } }
                                 if m.soundPanel { m.refreshSound() }
                             }
                             .padding(.trailing, 18)
@@ -508,6 +531,9 @@ struct IslandView: View {
                     }
                     if m.soundPanel {
                         SoundPanel(m: m).transition(.opacity)
+                    }
+                    if m.playlistPanel {
+                        PlaylistPanel(m: m).transition(.opacity)
                     }
                     if m.peekNext && !m.upNext.isEmpty {
                         let parts = m.upNext.components(separatedBy: "|")

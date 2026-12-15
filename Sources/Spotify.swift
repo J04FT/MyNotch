@@ -8,6 +8,8 @@ enum Spotify {
     static let dir = NSHomeDirectory() + "/Library/Application Support/MyNotch"
     static var file: String { return dir + "/spotify.json" }
     static let redirect = "http://127.0.0.1:8765/callback"
+    // What MyNotch asks Spotify for: what's playing, the queue, and your Liked Songs (for the heart button)
+    static let scopes = "user-read-currently-playing user-read-playback-state user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public"
     static var connected: Bool { return FileManager.default.fileExists(atPath: file) }
     static var listener: NWListener?
 
@@ -80,7 +82,7 @@ enum Spotify {
                        "client_id": clientID, "code_verifier": verifier]) { t in
                     guard let t = t, let refresh = t["refresh_token"] as? String else { finish(false); return }
                     save(["client_id": clientID, "access_token": t["access_token"] as? String ?? "",
-                          "refresh_token": refresh,
+                          "refresh_token": refresh, "scope": scopes,
                           "expires_at": Date().timeIntervalSince1970 + (t["expires_in"] as? Double ?? 3600)])
                     finish(true)
                 }
@@ -89,7 +91,7 @@ enum Spotify {
         l.start(queue: .main)
         var c = URLComponents(string: "https://accounts.spotify.com/authorize")!
         c.queryItems = [("client_id", clientID), ("response_type", "code"), ("redirect_uri", redirect),
-                        ("scope", "user-read-currently-playing user-read-playback-state"),
+                        ("scope", scopes),
                         ("code_challenge_method", "S256"), ("code_challenge", challenge), ("state", state)]
             .map { URLQueryItem(name: $0.0, value: $0.1) }
         NSWorkspace.shared.open(c.url!)
@@ -109,6 +111,109 @@ enum Spotify {
             d["expires_at"] = Date().timeIntervalSince1970 + (t["expires_in"] as? Double ?? 3600)
             save(d)
             done(d["access_token"] as? String)
+        }
+    }
+
+    // Older sign-ins were made without permission to save songs: they need pressing Connect again for the heart.
+    static var canLike: Bool {
+        return (load()?["scope"] as? String ?? "").contains("user-library-modify")
+    }
+
+    // Same for playlists: older sign-ins need pressing Connect again
+    static var canPlaylist: Bool {
+        let s = load()?["scope"] as? String ?? ""
+        return s.contains("playlist-modify-private") && s.contains("playlist-read-private")
+    }
+
+    // Your playlists that a song can be added to (your own, or shared ones): (id, name). Main thread. Up to 50.
+    static func myPlaylists(_ done: @escaping ([(String, String)]) -> Void) {
+        accessToken { tok in
+            func finish(_ l: [(String, String)]) { DispatchQueue.main.async { done(l) } }
+            guard let tok = tok else { finish([]); return }
+            func get(_ path: String, _ got: @escaping ([String: Any]?) -> Void) {
+                guard let url = URL(string: "https://api.spotify.com/v1" + path) else { got(nil); return }
+                var r = URLRequest(url: url)
+                r.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+                r.timeoutInterval = 8
+                URLSession.shared.dataTask(with: r) { data, resp, _ in
+                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    got(code == 200 ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] : nil)
+                }.resume()
+            }
+            get("/me") { me in
+                let myID = me?["id"] as? String ?? ""
+                get("/me/playlists?limit=50") { list in
+                    let items = list?["items"] as? [[String: Any]] ?? []
+                    var out: [(String, String)] = []
+                    for p in items {
+                        guard let id = p["id"] as? String, let name = p["name"] as? String else { continue }
+                        let owner = (p["owner"] as? [String: Any])?["id"] as? String ?? ""
+                        let shared = p["collaborative"] as? Bool ?? false
+                        if owner == myID || shared { out.append((id, name)) }
+                    }
+                    finish(out)
+                }
+            }
+        }
+    }
+
+    // Put a song at the end of a playlist. Main thread: did Spotify accept it?
+    static func addToPlaylist(_ playlist: String, _ uri: String, _ done: @escaping (Bool) -> Void) {
+        accessToken { tok in
+            guard let tok = tok, let url = URL(string: "https://api.spotify.com/v1/playlists/" + playlist + "/items") else {
+                DispatchQueue.main.async { done(false) }
+                return
+            }
+            var r = URLRequest(url: url)
+            r.httpMethod = "POST"
+            r.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: ["uris": [uri]])
+            r.timeoutInterval = 8
+            URLSession.shared.dataTask(with: r) { _, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                DispatchQueue.main.async { done((200...201).contains(code)) }
+            }.resume()
+        }
+    }
+
+    static func encodeURI(_ uri: String) -> String {
+        return uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? uri
+    }
+
+    // Is this song in Liked Songs? Calls back on the main thread with true / false, or nil if it couldn't tell.
+    static func isLiked(_ uri: String, _ done: @escaping (Bool?) -> Void) {
+        accessToken { tok in
+            guard let tok = tok, let url = URL(string: "https://api.spotify.com/v1/me/library/contains?uris=" + encodeURI(uri)) else {
+                DispatchQueue.main.async { done(nil) }
+                return
+            }
+            var r = URLRequest(url: url)
+            r.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+            r.timeoutInterval = 8
+            URLSession.shared.dataTask(with: r) { data, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let list = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [Bool]
+                DispatchQueue.main.async { done(code == 200 ? list?.first : nil) }
+            }.resume()
+        }
+    }
+
+    // Save a song to Liked Songs, or take it out. Calls back on the main thread: did Spotify accept it?
+    static func setLiked(_ uri: String, _ on: Bool, _ done: @escaping (Bool) -> Void) {
+        accessToken { tok in
+            guard let tok = tok, let url = URL(string: "https://api.spotify.com/v1/me/library?uris=" + encodeURI(uri)) else {
+                DispatchQueue.main.async { done(false) }
+                return
+            }
+            var r = URLRequest(url: url)
+            r.httpMethod = on ? "PUT" : "DELETE"
+            r.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+            r.timeoutInterval = 8
+            URLSession.shared.dataTask(with: r) { _, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                DispatchQueue.main.async { done((200...204).contains(code)) }
+            }.resume()
         }
     }
 

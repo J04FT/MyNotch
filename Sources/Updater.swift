@@ -193,11 +193,22 @@ func diagnosticLog(_ name: String) -> URL {
 // Settings > General > Updates
 struct UpdateSection: View {
     @ObservedObject var u = Updater.shared
+    @ObservedObject var ua = UpdateAlert.shared
     var body: some View {
         if u.folder == nil {
             downloaded
         } else {
             built
+        }
+        Section {
+            if !ua.latest.isEmpty {
+                HStack {
+                    Label("Version \(ua.latest) is out", systemImage: "arrow.down.circle.fill")
+                    Spacer()
+                    Button("Download") { NSWorkspace.shared.open(ua.pageURL) }
+                }
+            }
+            FeatureToggle("updateAlerts", "Tell me when there's a new version", "Checks MyNotch's GitHub page a few times a day and shows a pop-up (once a day at most)")
         }
     }
 

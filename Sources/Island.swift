@@ -211,7 +211,8 @@ final class Island: NSObject {
 
     func islandRect() -> NSRect {
         guard let sc = screen else { return .zero }
-        let sz = islandSize(model, notchW, notchH)
+        var sz = islandSize(model, notchW, notchH)
+        if !model.islandHover && sz.width == notchW - 24 - restInsetW && sz.height == notchH - restInsetH { sz.width += restInsetW; sz.height += restInsetH }   // resting notch is drawn smaller, but is as easy to hit
         return NSRect(x: sc.frame.midX - sz.width / 2, y: sc.frame.maxY - sz.height, width: sz.width, height: sz.height)
     }
 

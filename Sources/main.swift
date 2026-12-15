@@ -181,13 +181,7 @@ InstallEventHandler(GetApplicationEventTarget(), { _, ev, _ in
     DispatchQueue.main.async { hotkeyPressed(id) }
     return noErr
 }, 1, &hotkeySpec, nil, nil)
-var hotkeyRefs: [EventHotKeyRef?] = []
-for (id, key) in [(UInt32(1), UInt32(0)), (2, 9), (3, 8), (4, 49), (5, 46)] {       // A, V, C, Space, M
-    var ref: EventHotKeyRef? = nil
-    RegisterEventHotKey(key, UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x4D4E4348), id: id),
-                        GetApplicationEventTarget(), 0, &ref)
-    hotkeyRefs.append(ref)
-}
+Hotkeys.start()       // which keys each one uses (changeable in Settings > Shortcuts): Hotkeys.swift
 startBatch2()       // call timer, weather, wallpaper brightness, resting while locked
 
 if island.win == nil {
