@@ -1123,7 +1123,7 @@ struct ExtrasPage: View {
                 } header: {
                     SectionTitle("More tools")
                 } footer: {
-                    Text("Emoji typing needs Accessibility (General > Permissions); without it the emoji is just copied. Copy Text asks for Screen Recording the first time: drag a box over any text and it's copied.")
+                    Text("Emoji typing needs \(accessName) (General > Permissions); without it the emoji is just copied. Copy Text asks for Screen Recording the first time: drag a box over any text and it's copied.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

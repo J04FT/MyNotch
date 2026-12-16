@@ -162,12 +162,12 @@ enum NotchPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "on off show hide login start open hover click delay pull battery low saver low power rest locked sleep screens external monitor full screen drawn notch width permissions accessibility full disk access automation camera calendar screen recording update updates version welcome tour"
         case .layout: return "layout tabs order hide show left right side tab bar bottom floating names icons compact regular size width open on cog closed notch album art waveform beside camera gap spacing room outside edge icons hidden under camera white test hover click delay screens external monitor full screen"
-        case .popups: return "pop-ups popups notifications mac style apple native animated icons bounce battery level font sf pro small medium large size example colour coloured icons caps lock charging fully charged low battery downloads mic camera focus do not disturb bluetooth airpods brightness keyboard light volume keys call timer song changes rain glass"
+        case .popups: return "pop-ups popups notifications mac style apple native animated icons bounce battery level font sf pro small medium large size example colour coloured icons caps lock charging fully charged low battery downloads mic camera focus do not disturb bluetooth airpods brightness keyboard light volume keys call timer song changes rain glass customise icons 3d emoji apple microsoft own picture"
         case .gestures: return "gestures swipe trackpad two fingers scroll wheel mouse volume skip next previous song play pause mute sensitivity"
         case .menubar: return "menu bar icons hide hidden bartender ice hidden bar divider status items notch covers behind"
         case .shortcuts: return "shortcuts keyboard hotkey control option mute mic clipboard text selected actions action ring magnify radial menu"
         case .music: return "music album art colours cover light glow waveform live follows animated time left lyrics spotify up next queue client id shuffle repeat sound output volume per app apps mini player floating"
-        case .today: return "today calendar events reminders week number weekends month weather town city forecast rain warnings"
+        case .today: return "today calendar events reminders week number weekends month weather town city forecast rain warnings meeting countdown join zoom teams google meet webex facetime"
         case .tools: return "tools buttons timer timers presets pomodoro focus break teleprompter prompter script emoji calculator calc translate copy text mirror colour picker game quick launch apps websites shortcuts battery glance"
         case .shelf: return "shelf files airdrop zip grid pin screenshots clipboard history copies pins watch folder downloads"
         case .themes: return "themes presets look neon glass retro minimal sunset ocean forest candy save share code import export"
@@ -533,7 +533,9 @@ struct PopupPreview: View {
     func icon(_ s: (String, String, String), size: CGFloat, large: Bool) -> some View {
         let colour = colours ? popupColour(s.0, fallback: mac ? .white : amber) : (mac ? Color.white : amber)
         let sym = popupSymbol(s.0, s.2)
-        if mac {
+        if PopupIcons.hasPicture(s.0, nil) {
+            PopupPicture(symbol: s.0, product: nil, size: size + 4)
+        } else if mac {
             Image(systemName: sym)
                 .font(.system(size: large ? 22 : 14, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
@@ -676,7 +678,7 @@ struct GeneralPage: View {
                     if !f.loginError.isEmpty { Text(f.loginError).font(.caption).foregroundColor(.red) }
                 }
                 Section {
-                    PermissionRow(title: "Accessibility", detail: "Volume keys in the notch", symbol: "accessibility", colour: .blue,
+                    PermissionRow(title: "\(accessName)", detail: "Volume keys in the notch", symbol: "accessibility", colour: .blue,
                                   pane: "Privacy_Accessibility", granted: { AXIsProcessTrusted() })
                     PermissionRow(title: "Full Disk Access", detail: "Focus / Do Not Disturb icon", symbol: "lock.shield.fill", colour: .gray,
                                   pane: "Privacy_AllFiles", granted: { currentFocus() != nil })
@@ -832,7 +834,7 @@ struct FeaturesPage: View {
                                          steps: ["Open the notch's Music tab and click the speaker button.", "Needs macOS 14.2 and System Audio Recording (asked the first time)."],
                                          on: .constant(true))
                         FeatureCard("volumeKeys", "Volume in the notch", "The volume keys show a bar in the notch instead of the macOS pop-up.",
-                                    "speaker.wave.2.fill", .blue, ["Needs Accessibility (General > Permissions).", "Option-Shift + volume keys for small steps."])
+                                    "speaker.wave.2.fill", .blue, ["Needs \(accessName) (General > Permissions).", "Option-Shift + volume keys for small steps."])
                     }
                     FeatureGroup("Shelf and clipboard") {
                         FeatureCard("screenshots", "Screenshots to the shelf", "New screenshots land on the shelf by themselves.", "camera.viewfinder", .teal,

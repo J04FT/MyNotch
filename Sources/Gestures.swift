@@ -35,7 +35,7 @@ func doGesture(_ action: String) {
     case "volup": island.nudgeVolume(4)
     case "voldown": island.nudgeVolume(-4)
     case "mute":
-        if let (_, mute, dev) = macVolume() { setMacMute(dev, !mute); model.checkVolume() }
+        if let (v, mute, dev) = macVolume() { setMacMute(dev, v < 0.005 || !mute); model.checkVolume() }
     default: break
     }
 }

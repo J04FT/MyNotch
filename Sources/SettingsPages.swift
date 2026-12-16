@@ -212,7 +212,7 @@ struct GeneralPage2: View {
                 FeatureToggle("rest", "Rest while the Mac is locked or asleep", "Pauses background work. Lock screen widgets keep going.")
             }
             Section {
-                PermissionRow(title: "Accessibility", detail: "Volume and brightness keys, shortcuts, emoji typing", symbol: "accessibility", colour: .blue,
+                PermissionRow(title: "\(accessName)", detail: "Volume and brightness keys, shortcuts, emoji typing", symbol: "accessibility", colour: .blue,
                               pane: "Privacy_Accessibility", granted: { AXIsProcessTrusted() })
                 PermissionRow(title: "Calendars and Reminders", detail: "The Today tab and to-do list", symbol: "calendar", colour: .red,
                               pane: "Privacy_Calendars", granted: { Agenda.shared.calOK })
@@ -272,6 +272,14 @@ struct PopupsPage: View {
                 PopupGlassSlider()
                 SettingToggle("look.popupWake", "Make the pop-up glass look its best",
                               "Does the same \u{201C}click\u{201D} as the open notch. Skipped if you've just been typing, so it never takes your keystrokes.")
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pop-up icons")
+                        Text("Flat, emoji, Apple's spinning AirPods or your own picture, chosen for each pop-up.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Customise Icons\u{2026}") { IconsWindow.shared.open() }
+                }
                 HStack {
                     Spacer()
                     Button("Show Example") {
@@ -333,7 +341,7 @@ struct PopupsPage: View {
             }
             Section {
                 FeatureToggle("songPopup", "Song changes", "The new song's art and name")
-                FeatureToggle("volumeKeys", "Volume", "The volume keys show a bar in the notch instead of the macOS pop-up (needs Accessibility)")
+                FeatureToggle("volumeKeys", "Volume", "The volume keys show a bar in the notch instead of the macOS pop-up (needs \(accessName))")
                 FeatureToggle("brightnessHUD", "Brightness and keyboard light", "Option-Shift with the keys for small steps")
                 FeatureToggle("battery", "Charging", "Plugging in, unplugging and fully charged")
                 FeatureToggle("lowBattery", "Low battery", "A warning at 20%, 10% and 5%")
@@ -548,6 +556,7 @@ struct TodayPage: View {
     @AppStorage("today.style") var todayStyle = "both"
     @AppStorage("today.week") var todayWeek = true
     @AppStorage("today.dimWeekend") var dimWeekend = true
+    @AppStorage("meeting.lead") var meetingLead = 10
     var body: some View {
         Form {
             Section {
@@ -579,6 +588,28 @@ struct TodayPage: View {
                 Toggle("Dim weekends in the month", isOn: $dimWeekend)
                 PermissionRow(title: "Calendars and Reminders", detail: "Needed for your events", symbol: "calendar", colour: .red,
                               pane: "Privacy_Calendars", granted: { Agenda.shared.calOK })
+            }
+            Section {
+                FeatureToggle("meeting", "Meeting countdown", "Before a meeting, the minutes left show beside the camera. Point at the notch for its Join button.")
+                Picker(selection: $meetingLead) {
+                    Text("5 minutes before").tag(5)
+                    Text("10 minutes before").tag(10)
+                    Text("15 minutes before").tag(15)
+                    Text("30 minutes before").tag(30)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Start counting")
+                        Text("It goes away when you press Join, or 5 minutes after the start.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !Agenda.shared.calOK {
+                    Button("Allow Calendar") { Agenda.shared.ask() }
+                }
+            } header: {
+                SectionTitle("Meetings")
+            } footer: {
+                Text("Uses the calendars in the Mac's Calendar app and never changes them. Join works with Zoom, Teams, Google Meet, Webex and FaceTime links. All-day events and declined invites are skipped.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section(header: SectionTitle("Weather")) {
                 Toggle("Weather tab", isOn: tabShown("weather"))
@@ -656,7 +687,7 @@ struct ToolsPage: View {
                 Toggle(isOn: $emojiPaste) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Type emoji straight into the app you're using")
-                        Text("Needs Accessibility. Without it, the emoji is just copied.").font(.caption).foregroundColor(.secondary)
+                        Text("Needs \(accessName). Without it, the emoji is just copied.").font(.caption).foregroundColor(.secondary)
                     }
                 }
                 Picker("Translate into", selection: $tr.target) {

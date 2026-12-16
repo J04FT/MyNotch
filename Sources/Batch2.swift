@@ -39,8 +39,6 @@ func playlistFromKeyboard() {
 }
 
 func startBatch2() {
-    let t = Timer(timeInterval: 2, repeats: true) { _ in checkCall() }
-    RunLoop.main.add(t, forMode: .common)
     // rest while the Mac is locked or asleep (the lock screen widgets keep going)
     let dnc = DistributedNotificationCenter.default()
     dnc.addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { _ in setPaused(true) }
@@ -49,13 +47,8 @@ func startBatch2() {
     wnc.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in setPaused(true) }
     wnc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in setPaused(false) }
     wnc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in checkWallpaper() }
-    checkWallpaper()
-    WeatherStore.shared.refresh()
-    let slow = Timer(timeInterval: 600, repeats: true) { _ in checkWallpaper(); WeatherStore.shared.refresh() }
-    RunLoop.main.add(slow, forMode: .common)
     AppIcons.applySaved()
     MenuBarHider.shared.start()          // Settings > Menu Bar
-    UpdateAlert.shared.start()           // a pop-up when a new version is on GitHub
 }
 
 func setPaused(_ on: Bool) {
@@ -87,6 +80,7 @@ func checkCall() {
 // How bright the wallpaper is where the notch opens (top middle). Bright wallpapers make clear glass hard to read,
 // so the glass gets a little darker on them (Settings > Appearance).
 func checkWallpaper() {
+    guard model.islandOn, UserDefaults.standard.object(forKey: "look.glassAdapt") as? Bool ?? true else { return }
     guard let sc = island.screen ?? NSScreen.main, let url = NSWorkspace.shared.desktopImageURL(for: sc) else { return }
     DispatchQueue.global().async {
         guard let img = NSImage(contentsOf: url), let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
@@ -129,7 +123,7 @@ final class WeatherStore: ObservableObject {
         if updated == nil || Date().timeIntervalSince(updated!) > 20 * 60 { refresh() }
     }
     func refresh() {
-        if Rain.town.isEmpty || model.paused { return }
+        if Rain.town.isEmpty || model.paused || !model.islandOn || !LayoutStore.shared.visible.contains("weather") { return }
         let lat = UserDefaults.standard.double(forKey: "lat"), lon = UserDefaults.standard.double(forKey: "lon")
         guard let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5&timeformat=unixtime") else { return }
         Rain.json(url) { j in
@@ -340,7 +334,7 @@ func postKey(_ code: CGKeyCode, _ flags: CGEventFlags) {
 
 func grabSelection() {
     guard AXIsProcessTrusted() else {
-        model.toast("exclamationmark.triangle.fill", "Needs Accessibility", "Settings > General")
+        model.toast("exclamationmark.triangle.fill", "Needs \(accessName)", "Settings > General")
         return
     }
     // 1. ask macOS for the selected text directly (works in most apps, and leaves your clipboard alone)

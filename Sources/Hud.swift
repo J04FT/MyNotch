@@ -156,9 +156,8 @@ struct SoundPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             VolumeSliderRow(icon: "laptopcomputer", label: "Mac", value: Double(m.volLevelForPanel()),
                             set: { v in
-                                if let (_, mute, dev) = macVolume() {
-                                    if mute { setMacMute(dev, false) }
-                                    setMacVolume(dev, Float(v))
+                                if let (_, _, dev) = macVolume() {
+                                    setMacLevel(dev, Float(v))
                                     m.checkVolume()
                                 }
                             })

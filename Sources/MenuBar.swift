@@ -284,7 +284,7 @@ struct MenuBarView: View {
             }
             .frame(height: 22)
             if !mb.allowed {
-                Text("Needs Accessibility (Settings > General) to see your menu bar icons.").font(mono(11)).foregroundColor(dim)
+                Text("Needs \(accessName) (Settings > General) to see your menu bar icons.").font(mono(11)).foregroundColor(dim)
                     .frame(maxWidth: .infinity, minHeight: 116, alignment: .center)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -419,7 +419,7 @@ struct MenuBarPage: View {
             } header: {
                 SectionTitle("Behind the notch")
             } footer: {
-                Text("Needs Accessibility (General > Permissions).").font(.caption).foregroundStyle(.secondary)
+                Text("Needs \(accessName) (General > Permissions).").font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

@@ -7,6 +7,8 @@ func islandSide(_ m: Model) -> CGFloat {
     var items: [CGFloat] = []
     if m.dlActive && !m.islandHover { items.append(m.dlFrac >= 0 ? 52 : 18) }
     if m.callStart != nil && !m.islandHover { items.append(54) }            // call timer
+    let meeting = Meetings.shared.next != nil && m.timerEnd == nil && !m.islandHover
+    if meeting { items.append(16) }                                         // next meeting
     if m.camOn && !m.islandHover { items.append(14) }
     if (m.micOn || m.micMuted) && !m.islandHover { items.append(14) }
     if !m.focusMode.isEmpty && !m.islandHover { items.append(18) }
@@ -14,6 +16,7 @@ func islandSide(_ m: Model) -> CGFloat {
     var left = items.reduce(0, +) + CGFloat(max(items.count - 1, 0)) * 5
     var right: CGFloat = 0
     if m.timerEnd != nil && !m.islandHover { right = 48 }
+    else if meeting { right = 34 }
     else if petOn() && !m.islandHover { right = 17 }       // the notch pet
     else if m.np.state == "playing" && !m.islandHover && layoutOn("closed.wave") { right = 24 }
     // If a guess above is ever short (some symbols are wider than they look), the real width, measured as it's
@@ -91,7 +94,7 @@ let restInsetH: CGFloat = 2
 func islandSize(_ m: Model, _ notchW: CGFloat, _ notchH: CGFloat) -> CGSize {
     let playing = m.np.state == "playing"
     var w = notchW - 24, h = notchH      // idle: exactly the real notch (notchW includes a safety gap)
-    if playing || m.timerEnd != nil || m.callStart != nil || petOn() || !m.focusMode.isEmpty || m.micOn || m.micMuted || m.camOn || m.dlActive { w = notchW - 12 + 2 * islandSide(m) }   // hug the camera: 6pt gap, not 12
+    if playing || m.timerEnd != nil || m.callStart != nil || petOn() || !m.focusMode.isEmpty || m.micOn || m.micMuted || m.camOn || m.dlActive || Meetings.shared.next != nil { w = notchW - 12 + 2 * islandSide(m) }   // hug the camera: 6pt gap, not 12
     // pop-ups stay in the thin strip beside the camera: the notch only gets wider, not taller
     let style = UserDefaults.standard.string(forKey: "popupStyle") ?? "small"
     let level = m.volShow && m.toastText.isEmpty && !m.islandHover
@@ -138,6 +141,7 @@ func islandSize(_ m: Model, _ notchW: CGFloat, _ notchH: CGFloat) -> CGSize {
         else if m.islandTab == "textactions" { h = notchH + 4 + 132 + 12 }
         else { h = notchH + (m.np.title.isEmpty ? 112 : 138) + (m.dlActive ? 24 : 0) + (m.soundPanel ? soundPanelHeight(m) : 0) + (m.playlistPanel ? playlistPanelHeight(m) : 0) }
         if m.volShow && m.toastText.isEmpty { h += 34 }   // volume bar sits above the card while scrolling
+        if Meetings.shared.next != nil { h += 46 }        // the meeting and its Join button
         if m.islandTab == "music" && m.peekNext && !m.upNext.isEmpty { h += 24 }   // "Up next" line
         h = notchH + (h - notchH) * compactScale()     // Compact: everything below the camera is drawn smaller
         if tabsAtBottom() { h += barGap }      // the floating tab bar, just below the notch
@@ -151,6 +155,8 @@ struct IslandView: View {
     @ObservedObject var agenda = Agenda.shared
     @ObservedObject var theme = ThemeStore.shared
     @ObservedObject var layout = LayoutStore.shared
+    @ObservedObject var meetings = Meetings.shared
+    @ObservedObject var icons = IconStore.shared
     func tabLabel(_ id: String) -> String {
         return id == "shelf" && !m.shelf.isEmpty ? "Shelf \(m.shelf.count)" : tabName(id)
     }
@@ -204,7 +210,7 @@ struct IslandView: View {
         GeometryReader { g in
             if m.islandHover, !m.saving, m.islandTab == "music", feature("artColours"), m.glow > 0.01, !m.np.title.isEmpty, let img = m.cardArt {
                 // where the cover sits: ears 8 + card padding 18 + half the 56px cover; below the tabs (and volume bar if shown)
-                let cy: CGFloat = notchH + (m.volShow && m.toastText.isEmpty ? 34 : 0) + 4 + 28
+                let cy: CGFloat = notchH + (m.volShow && m.toastText.isEmpty ? 34 : 0) + (meetings.next != nil ? 46 : 0) + 4 + 28
                 AlbumLight(img: img, tint: m.tint, glow: m.glow, centre: CGPoint(x: 8 + 18 + 28, y: cy), size: g.size,
                            fadeTo: min(0.9, (notchH + 10) / max(g.size.height, 1)))
             }
@@ -237,10 +243,12 @@ struct IslandView: View {
                         PopupIcon(m: m, size: m.toastArt ? 22 : 20, large: false)
                             .transition(popupTransition())
                     } else if volC && !drop {
-                        hudImage(m)
-                            .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
-                            .modifier(PopupSymbolFX(value: hudIcon(m), bounce: false))
-                            .transition(.opacity)
+                        HudPicture(m: m, size: 18) {
+                            hudImage(m)
+                                .font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                                .modifier(PopupSymbolFX(value: hudIcon(m), bounce: false))
+                        }
+                        .transition(.opacity)
                     } else {
                     if let start = m.callStart, !m.islandHover {
                         // on a call: a green phone and how long it's been going
@@ -251,6 +259,9 @@ struct IslandView: View {
                             }
                             .foregroundColor(Color.green)
                         }
+                    }
+                    if meetings.next != nil && m.timerEnd == nil && !m.islandHover {
+                        Image(systemName: "video.fill").font(.system(size: 10, weight: .bold)).foregroundColor(Color.blue)
                     }
                     if m.dlActive && !m.islandHover {
                         Image(systemName: "arrow.down.circle.fill").font(.system(size: 11, weight: .bold)).foregroundColor(amber)
@@ -317,6 +328,10 @@ struct IslandView: View {
                             }
                             .foregroundColor(amber)
                         }
+                    } else if let meeting = meetings.next, !m.islandHover {
+                        TimelineView(.periodic(from: Date(), by: 5)) { ctx in
+                            Text(meetingLeft(meeting.start, ctx.date)).font(mono(12, .semibold)).foregroundColor(Color.blue)
+                        }
                     } else if petOn() && !m.islandHover {
                         PetView(m: m, size: 13)       // dances while music plays, so it takes the waveform's place
                     } else if playing && !m.islandHover && layoutOn("closed.wave") {
@@ -337,12 +352,19 @@ struct IslandView: View {
                     .transition(popupTransition())
             }
 
+            // next meeting, with Join
+            if m.islandHover, let meeting = meetings.next {
+                MeetingCard(meeting: meeting).frame(height: 46)
+            }
+
             // Mac volume
             if m.volShow && m.toastText.isEmpty && m.islandHover {
                 HStack(spacing: 10) {
-                    Image(systemName: hudIcon(m))
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
-                        .frame(width: 20)
+                    HudPicture(m: m, size: 18) {
+                        Image(systemName: hudIcon(m))
+                            .font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                    }
+                    .frame(width: 20)
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.18))

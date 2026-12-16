@@ -35,14 +35,11 @@ let btWatcher = BTWatcher()
 
 // ---- macOS Focus watcher ----
 var lastFocusSeen: String? = nil
-Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+func focusTick() {
     DispatchQueue.global().async {
-        if !feature("focus") {
-            DispatchQueue.main.async { if !model.focusMode.isEmpty { model.focusMode = "" }; lastFocusSeen = nil }
-            return
-        }
         guard let f = currentFocus() else { return }
         DispatchQueue.main.async {
+            if !feature("focus") { return }
             if lastFocusSeen != nil && f != model.focusMode { model.setFocusMode(f) }
             else if lastFocusSeen == nil { model.focusMode = f }   // first look: no pop-up
             lastFocusSeen = f
@@ -52,6 +49,7 @@ Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
 
 // ---- volume keys: handled here so macOS's own pop-up doesn't appear too (needs Accessibility) ----
 var volTapPort: CFMachPort? = nil
+var volTapSource: CFRunLoopSource? = nil
 let volumeTap: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         if let t = volTapPort { CGEvent.tapEnable(tap: t, enable: true) }
@@ -88,26 +86,36 @@ func installVolumeTap() {
     let src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
     CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
     CGEvent.tapEnable(tap: t, enable: true)
+    volTapSource = src
+}
+// Volume and Brightness pop-ups both off (or the notch hidden): let go of the keys completely
+func removeVolumeTap() {
+    guard let t = volTapPort else { return }
+    volTapPort = nil                       // first, so the callback doesn't switch it back on
+    CGEvent.tapEnable(tap: t, enable: false)
+    if let src = volTapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
+    CFMachPortInvalidate(t)
+    volTapSource = nil
 }
 // the welcome tour asks for this on first launch; after that, a gentle reminder at launch if it's still off
 if UserDefaults.standard.bool(forKey: "welcome.done") {
     _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)   // asks once
 }
 WelcomeWindow.showIfFirstTime()
-installVolumeTap()
-Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in installVolumeTap() }     // picks up the permission later
 
 // ---- instant song changes ----
+// (with the notch hidden, only the mini player and lock screen widgets still need them)
+func songsWanted() -> Bool { return model.islandOn || model.miniOn || feature("lockScreen") }
 for (name, app) in [("com.spotify.client.PlaybackStateChanged", "Spotify"), ("com.apple.Music.playerInfo", "Music")] {
     DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name(name), object: nil, queue: .main) { n in
         // "Stopped" is also what a player says as it quits: don't ask it anything for a few seconds
         if (n.userInfo?["Player State"] as? String) == "Stopped" {
             Music.hush(app)
             model.np.state = "stopped"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { model.refreshNow() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { if songsWanted() { model.refreshNow() } }
             return
         }
-        model.refreshNow()
+        if songsWanted() { model.refreshNow() }
     }
 }
 // Also hush a player the moment it starts quitting from the Dock or Cmd-Q
@@ -122,8 +130,6 @@ DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name
     if p.count >= 2 && model.islandOn { model.toast(p[0], p[1], p.count > 2 ? p[2] : "") }
 }
 
-watchScreenshots()
-
 // ---- mynotch:// links, for Shortcuts automations ----
 //   mynotch://focuson/Study   mynotch://focusoff   (Focus without Full Disk Access)
 //   mynotch://timer/25        mynotch://popup/bell.fill/Hello/detail
@@ -133,8 +139,10 @@ final class LinkHandler: NSObject {
               let url = URL(string: text), let cmd = url.host?.lowercased() else { return }
         let extra = url.pathComponents.filter { $0 != "/" }.map { $0.removingPercentEncoding ?? $0 }
         switch cmd {
-        case "focuson": model.setFocusMode(extra.first ?? "focus"); lastFocusSeen = model.focusMode
-        case "focusoff": model.setFocusMode(""); lastFocusSeen = ""
+        case "focuson": if !feature("focus") { return }
+            model.setFocusMode(extra.first ?? "focus"); lastFocusSeen = model.focusMode
+        case "focusoff": if !feature("focus") { return }
+            model.setFocusMode(""); lastFocusSeen = ""
         case "timer": if let n = Int(extra.first ?? "") { model.startTimer(n) } else { model.cancelTimer() }
         case "popup": if extra.count >= 2 { model.toast(extra[0], extra[1], extra.count > 2 ? extra[2] : "") }
         default: break
@@ -147,7 +155,7 @@ NSAppleEventManager.shared().setEventHandler(linkHandler, andSelector: #selector
 
 // ---- brightness changed some other way (Control Centre, a slider): show it too ----
 var lastBright: Float = screenBrightness() ?? -1
-Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
+func brightnessTick() {
     guard feature("brightnessHUD"), model.islandOn, let b = screenBrightness() else { return }
     if lastBright >= 0 && abs(b - lastBright) >= 0.02 { model.showLevel("brightness", b) }
     lastBright = b
@@ -161,12 +169,32 @@ DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name
     LockWidget.shared.unlocked()
 }
 
-NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { e in capsChanged(e) }
-NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in capsChanged(e); return e }
+var capsMonitors: [Any] = []
+func watchCaps(_ on: Bool) {
+    if on == !capsMonitors.isEmpty { return }
+    if on {
+        capsOn = NSEvent.modifierFlags.contains(.capsLock)
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: { e in capsChanged(e) }) { capsMonitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { e in capsChanged(e); return e }) { capsMonitors.append(l) }
+    } else {
+        for m in capsMonitors { NSEvent.removeMonitor(m) }
+        capsMonitors = []
+    }
+}
 
-lastAC = powerNow()?.ac
-if let src = IOPSNotificationCreateRunLoopSource({ _ in DispatchQueue.main.async { powerChanged() } }, nil)?.takeRetainedValue() {
-    CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+var powerSource: CFRunLoopSource? = nil
+func watchPower(_ on: Bool) {
+    if on == (powerSource != nil) { return }
+    if on {
+        lastAC = powerNow()?.ac
+        if let src = IOPSNotificationCreateRunLoopSource({ _ in DispatchQueue.main.async { powerChanged() } }, nil)?.takeRetainedValue() {
+            CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+            powerSource = src
+        }
+    } else if let src = powerSource {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .defaultMode)
+        powerSource = nil
+    }
 }
 startExtras()      // battery saver, folder watching
 
@@ -182,7 +210,9 @@ InstallEventHandler(GetApplicationEventTarget(), { _, ev, _ in
     return noErr
 }, 1, &hotkeySpec, nil, nil)
 Hotkeys.start()       // which keys each one uses (changeable in Settings > Shortcuts): Hotkeys.swift
-startBatch2()       // call timer, weather, wallpaper brightness, resting while locked
+PermissionCheck.afterLaunch()   // after an update: are the permissions still working? (PermissionCheck.swift)
+startBatch2()       // wallpaper brightness, weather, resting while locked
+Modules.start()     // starts only the background jobs that are switched on (Modules.swift)
 
 if island.win == nil {
     DispatchQueue.main.async { menuBar.say("No notch found. Turn on \"Draw a notch on screens without one\" in Settings > Layout to use MyNotch on this screen.") }

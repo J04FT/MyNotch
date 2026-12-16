@@ -102,6 +102,14 @@ func setMacVolume(_ dev: AudioDeviceID, _ v: Float) {
     dbg("volume set: main err=\(err) channels ok=\(done)")
 }
 
+// Set the volume from MyNotch's own controls. At 0 the Mac is really muted (turning the level right down
+// isn't always silent), and anything above 0 unmutes it.
+func setMacLevel(_ dev: AudioDeviceID, _ v: Float) {
+    let level = v < 0.005 ? 0 : min(v, 1)         // 0.005: anything that would show as 0
+    setMacVolume(dev, level)
+    setMacMute(dev, level == 0)
+}
+
 func setMacMute(_ dev: AudioDeviceID, _ on: Bool) {
     var m = UInt32(on ? 1 : 0)
     var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput, mElement: 0)

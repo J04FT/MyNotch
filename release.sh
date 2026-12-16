@@ -17,6 +17,8 @@ rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+mkdir -p "$APP/Contents/Resources/Icons"
+cp Icons/* "$APP/Contents/Resources/Icons/"     # 3D pop-up pictures (Microsoft Fluent Emoji, MIT)
 
 echo "Building MyNotch $VERSION for Apple silicon and Intel..."
 for ARCH in arm64 x86_64; do

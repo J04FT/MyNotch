@@ -12,8 +12,11 @@ struct PopupDrop: View {
             if level {
                 // volume / brightness bar
                 HStack(spacing: 10) {
-                    hudImage(m).font(.system(size: large ? 16 : 12, weight: .semibold)).foregroundColor(.white).frame(width: 24)
-                        .modifier(PopupSymbolFX(value: hudIcon(m), bounce: false))
+                    HudPicture(m: m, size: large ? 24 : 18) {
+                        hudImage(m).font(.system(size: large ? 16 : 12, weight: .semibold)).foregroundColor(.white)
+                            .modifier(PopupSymbolFX(value: hudIcon(m), bounce: false))
+                    }
+                    .frame(width: 24)
                     PopupLevelBar(m: m, thick: large ? 7 : 5)
                     Text(m.volMuted ? "Mute" : "\(Int((m.volLevel * 100).rounded()))")
                         .font(pfont(large ? 14 : 12, .semibold)).foregroundColor(.white).frame(width: 36, alignment: .trailing)

@@ -177,7 +177,7 @@ struct WelcomePermissions: View {
             WelcomeTitle(symbol: "hand.raised.fill", colour: .blue, title: "A few permissions",
                          detail: "Each one only switches on the feature next to it. They're all optional, and you can change them any time in Settings > General.")
             VStack(spacing: 0) {
-                WelcomePermission(symbol: "accessibility", colour: .blue, title: "Accessibility",
+                WelcomePermission(symbol: "accessibility", colour: .blue, title: "\(accessName)",
                                   detail: "Volume and brightness keys in the notch, emoji typing",
                                   granted: { AXIsProcessTrusted() },
                                   ask: { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary); openPrivacyPane("Privacy_Accessibility") })

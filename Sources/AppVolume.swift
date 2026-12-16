@@ -218,6 +218,17 @@ final class AppVolumes: ObservableObject {
             (t as? AppTap)?.destroy()
             taps[path] = nil
         }
+        stopIfIdle()
+    }
+    // Nothing left to look after (panel closed, every app at 100%): stop checking
+    func stopIfIdle() {
+        if !panelOpen && taps.isEmpty { timer?.invalidate(); timer = nil }
+    }
+    // "Volume and sound output" switched off: let every app play normally again
+    func switchOff() {
+        panelOpen = false
+        stopAll()
+        stopIfIdle()
     }
 
     func set(_ app: AudioApp, _ g: Float) {
@@ -236,6 +247,7 @@ final class AppVolumes: ObservableObject {
                 if !self.panelOpen, self.gains[path] == nil, let t = self.taps[path] as? AppTap {
                     t.destroy()
                     self.taps[path] = nil
+                    self.stopIfIdle()
                 }
             }
             return

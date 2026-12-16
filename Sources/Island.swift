@@ -43,11 +43,25 @@ final class Island: NSObject {
         // Screens plugged in / unplugged / rearranged, or the setting changed: pick the screen again
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.setup() }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.setup() }
-        // Full screen apps: check now and then, and whenever you switch desktop
-        Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.checkFullScreen() }
+        // Full screen apps: checked when you switch desktop (and now and then, by Modules.swift)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.checkFullScreen() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if model.islandOn { self?.checkFullScreen() } }
         }
+    }
+
+    // Watching the mouse and trackpad: only while the notch is switched on
+    func watchMouse(_ on: Bool) {
+        if !on {
+            for m in monitors { NSEvent.removeMonitor(m) }
+            monitors = []
+            openWork?.cancel(); openWork = nil
+            leaveWork?.cancel(); leaveWork = nil
+            dragOpenWork?.cancel(); dragOpenWork = nil
+            win?.ignoresMouseEvents = true
+            if model.islandHover { model.islandHover = false }
+            return
+        }
+        if !monitors.isEmpty { return }
         // Watch the mouse (only when it moves, so it costs nothing at rest)
         let handler: (NSEvent) -> Void = { [weak self] _ in self?.mouseMoved() }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: handler) { monitors.append(g) }
@@ -96,16 +110,21 @@ final class Island: NSObject {
         w.hasShadow = false
         w.ignoresMouseEvents = true
         w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingView(rootView: IslandView(m: model, notchW: notchW, notchH: notchH))
-        host.sizingOptions = []          // never let the content stretch the window (that pushed the notch off-centre)
-        w.contentView = host
+        w.contentView = nil
         win = w
         updateVisible()
     }
 
     func updateVisible() {
         guard let w = win else { return }
-        if model.islandOn && !hiddenFS { w.orderFrontRegardless() } else { w.orderOut(nil) }
+        // Switched off: throw the drawing away too, so its animations and clocks stop. Made again when it's back on.
+        if !model.islandOn { w.contentView = nil }
+        else if !(w.contentView is NSHostingView<IslandView>) {
+            let host = NSHostingView(rootView: IslandView(m: model, notchW: notchW, notchH: notchH))
+            host.sizingOptions = []          // never let the content stretch the window (that pushed the notch off-centre)
+            w.contentView = host
+        }
+        if model.islandOn && !hiddenFS { if !w.isVisible { w.orderFrontRegardless() } } else { w.orderOut(nil) }
     }
 
     // Is the app in front filling this whole screen (a full screen video or game)?
@@ -139,9 +158,8 @@ final class Island: NSObject {
     var volAcc: CGFloat = 0
 
     func nudgeVolume(_ dir: Int) {
-        guard let (v, mute, dev) = macVolume() else { return }
-        if mute { setMacMute(dev, false) }
-        setMacVolume(dev, v + Float(dir) / 64.0)
+        guard let (v, _, dev) = macVolume() else { return }
+        setMacLevel(dev, v + Float(dir) / 64.0)
         model.checkVolume()
     }
     // Each trackpad gesture picks ONE job: sideways = change song, up/down = volume.

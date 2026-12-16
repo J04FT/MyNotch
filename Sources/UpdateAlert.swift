@@ -11,7 +11,10 @@ final class UpdateAlert: ObservableObject {
     @Published var pageURL = URL(string: "https://github.com/J04FT/MyNotch/releases/latest")!
     var timer: Timer?
 
+    func stop() { timer?.invalidate(); timer = nil }
+
     func start() {
+        if timer != nil { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.check() }
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { _ in self.check() }
         RunLoop.main.add(t, forMode: .common)

@@ -1,12 +1,14 @@
 # MyNotch
 
+[![Join the Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/DHzJ6eA7z5)
+
 Turns the notch on your MacBook into a small control island. It stays the size of the real notch until something happens, or you point at it.
 
 ![MyNotch in action](demo.gif)
 
 ☕ **Enjoying MyNotch? It's free, and you can [support it on Ko-fi](https://ko-fi.com/j04ft).**
 
-💬 **Questions, ideas or want to show your setup? [Join the MyNotch Discord](https://discord.gg/DHzJ6eA7z5).**
+💬 **[Join the MyNotch Discord](https://discord.gg/DHzJ6eA7z5)** to suggest features and vote on what's next, get help if something doesn't work, and see new features before they're released.
 
 ## See more
 
@@ -118,7 +120,7 @@ Your Mac will ask for these. Each one is only for the feature listed; say no and
 
 | Permission | What it's for |
 |---|---|
-| Accessibility | Catching the volume keys, the keyboard shortcuts, actions for selected text, and the Menu Bar tab |
+| Accessibility (called **System & App Protection Override** on macOS 27.3 and later) | Catching the volume keys, the keyboard shortcuts, actions for selected text, and the Menu Bar tab |
 | Automation (Spotify / Music) | Showing and controlling what's playing |
 | Downloads folder | Download progress |
 | Desktop folder | Screenshots on the shelf |
@@ -132,6 +134,8 @@ Your Mac will ask for these. Each one is only for the feature listed; say no and
 ## Updating
 
 MyNotch checks GitHub a few times a day and shows a pop-up in the notch when a new version is out (switch it off in **Settings > General > Updates**). If you downloaded the DMG, get the new one from [Releases](https://github.com/J04FT/MyNotch/releases/latest).
+
+**After updating from the DMG:** macOS treats each new version as a new app, so permissions can stop working even though MyNotch still looks switched on in System Settings. MyNotch tells you if this happens. To fix it, go to **System Settings > Privacy & Security > Accessibility** (**System & App Protection Override** on macOS 27.3 and later) (and Screen & System Audio Recording if you use it), select MyNotch, press the **minus button (−)**, then add it again with **+** and reopen MyNotch.
 
 If you got MyNotch with `git clone`, use **Check for Updates…** in the menu bar icon (or Settings > General). It downloads the newest code, rebuilds and reopens by itself.
 
@@ -148,6 +152,10 @@ Only needed for "Up next", the heart (Liked Songs) and the add-to-playlist butto
 ## Send your own pop-ups
 
 Other apps and scripts on your Mac can show a pop-up by posting the distributed notification `com.j04ft.mynotch.popup`, with the object set to `symbol|text|detail` (the symbol is an SF Symbol name).
+
+## Join the community
+
+💬 Suggest features and vote on what's next, get help if something doesn't work, and see new features before they're released: [join the MyNotch Discord](https://discord.gg/DHzJ6eA7z5).
 
 ## Found a bug?
 

@@ -6,6 +6,8 @@ build/
 ._*
 *.log
 Icon?
+# (but keep our Icons folder of pop-up pictures)
+!Icons/
 
 # editors
 .vscode/

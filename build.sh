@@ -16,6 +16,8 @@ LOG="build/build-log.txt"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/Info.plist"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+mkdir -p "$APP/Contents/Resources/Icons"
+cp Icons/* "$APP/Contents/Resources/Icons/"     # 3D pop-up pictures (Microsoft Fluent Emoji, MIT)
 
 echo "Building... (the first time takes a minute or two)"
 if ! swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos14.0" \

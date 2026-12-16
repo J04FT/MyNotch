@@ -40,10 +40,9 @@ func handleVolumeKey(_ code: Int, fine: Bool) {
     guard let (v, mute, dev) = macVolume() else { dbg("volume: can't read this output's volume"); return }
     let step: Float = fine ? 1.0 / 128.0 : 1.0 / 32.0
     if code == 7 {
-        setMacMute(dev, !mute)
+        setMacMute(dev, v < 0.005 || !mute)        // at 0 it stays muted
     } else {
-        if mute { setMacMute(dev, false) }
-        setMacVolume(dev, v + (code == 0 ? step : -step))
+        setMacLevel(dev, v + (code == 0 ? step : -step))
     }
     model.checkVolume()
 }
@@ -82,6 +81,11 @@ func watchScreenshots() {
     src.setCancelHandler { close(fd) }
     src.resume()
     shotSource = src
+}
+
+func stopWatchingScreenshots() {
+    shotSource?.cancel()
+    shotSource = nil
 }
 
 // ---- Caps Lock ----
@@ -135,21 +139,37 @@ func btIcon(_ name: String, _ d: IOBluetoothDevice) -> String {
 
 final class BTWatcher: NSObject {
     var note: IOBluetoothUserNotification? = nil
-    let started = Date()
-    override init() {
-        super.init()
+    var leaving: [IOBluetoothUserNotification] = []      // waiting to hear about disconnects
+    var started = Date()
+    func start() {
+        if note != nil { return }
+        started = Date()
         note = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(connected(_:device:)))
     }
+    func stop() {
+        note?.unregister()
+        note = nil
+        for n in leaving { n.unregister() }
+        leaving = []
+    }
     @objc func connected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        _ = device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:)))
+        if let d = device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:))) { leaving.append(d) }
         // skip the ones already connected when MyNotch starts
         guard Date().timeIntervalSince(started) > 5, let name = device.name, model.islandOn else { return }
         let icon = btIcon(name, device)
         let headphones = icon.hasPrefix("airpods") || icon == "headphones"
         if headphones && feature("airpods") {
             DispatchQueue.global().asyncAfter(deadline: .now() + 4) {      // give them a moment to report their battery
-                let detail = headphoneBattery(name) ?? "Connected"
-                DispatchQueue.main.async { if model.islandOn { model.toast(icon, name, detail, sound: "connect") } }
+                let info = headphoneInfo(name)
+                DispatchQueue.main.async {
+                    if !model.islandOn { return }
+                    dbg("apple-art: headphones connected, model number \(info.product.map(String.init) ?? "not found")")
+                    if let id = info.product {
+                        UserDefaults.standard.set(id, forKey: "icons.lastProduct")
+                        if PopupIcons.choice("headphones") == "apple" { AppleArt.shared.load(id) }
+                    }
+                    model.toast(icon, name, info.detail ?? "Connected", sound: "connect", product: info.product, seconds: info.product != nil && PopupIcons.choice("headphones") == "apple" ? 4 : 2.6)
+                }
             }
         } else if feature("btPopups") {
             model.toast(icon, name, "Connected", sound: "connect")
@@ -157,25 +177,26 @@ final class BTWatcher: NSObject {
     }
     @objc func disconnected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         n.unregister()
+        leaving.removeAll { $0 === n }
         guard feature("btPopups"), model.islandOn, let name = device.name else { return }
         model.toast(btIcon(name, device), name, "Disconnected")
     }
 }
 
 // "L 80%  R 75%  Case 60%" from macOS's own Bluetooth report
-func headphoneBattery(_ name: String) -> String? {
+func headphoneInfo(_ name: String) -> (detail: String?, product: Int?) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
     p.arguments = ["SPBluetoothDataType", "-json"]
     let pipe = Pipe()
     p.standardOutput = pipe
     p.standardError = FileHandle.nullDevice
-    do { try p.run() } catch { return nil }
+    do { try p.run() } catch { return (nil, nil) }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
     guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
           let top = (j["SPBluetoothDataType"] as? [[String: Any]])?.first,
-          let list = top["device_connected"] as? [[String: Any]] else { return nil }
+          let list = top["device_connected"] as? [[String: Any]] else { return (nil, nil) }
     for entry in list {
         guard let info = entry[name] as? [String: Any] else { continue }
         var parts: [String] = []
@@ -183,7 +204,9 @@ func headphoneBattery(_ name: String) -> String? {
             if let v = info[key] as? String { parts.append(label + " " + v) }
         }
         if parts.isEmpty, let v = info["device_batteryLevelMain"] as? String { parts.append(v) }
-        return parts.isEmpty ? nil : parts.joined(separator: "  ")
+        // the model number ("0x2014"), which picks Apple's picture
+        let product = (info["device_productID"] as? String).flatMap { Int($0.replacingOccurrences(of: "0x", with: ""), radix: 16) }
+        return (parts.isEmpty ? nil : parts.joined(separator: "  "), product)
     }
-    return nil
+    return (nil, nil)
 }

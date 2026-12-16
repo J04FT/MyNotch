@@ -30,18 +30,18 @@ final class Model: ObservableObject {
         try? FileManager.default.createDirectory(atPath: clipDir, withIntermediateDirectories: true)
         // except text you've pinned (you chose to keep it)
         clips = (UserDefaults.standard.stringArray(forKey: "clips.pinned") ?? []).map { Clip(text: $0, image: nil, pinned: true) }
-        let t = Timer(timeInterval: 0.6, repeats: true) { [weak self] _ in self?.checkClipboard() }
-        RunLoop.main.add(t, forMode: .common)
+        // (the checking itself is started and stopped by Modules.swift, with the Settings switch)
+    }
+
+    // Clipboard history switched off: forget everything
+    func forgetClips() {
+        pbCount = NSPasteboard.general.changeCount
+        for c in clips { removeClip(c) }
     }
 
     func checkClipboard() {
         let pb = NSPasteboard.general
-        if paused { return }                                           // Mac locked or asleep
-        if !feature("clipboard") {                                     // switched off in Settings: forget everything
-            pbCount = pb.changeCount
-            if !clips.isEmpty { for c in clips { removeClip(c) } }
-            return
-        }
+        if paused || !feature("clipboard") { return }                  // Mac locked or asleep, or switched off
         if pb.changeCount == pbCount { return }
         pbCount = pb.changeCount
         let types = (pb.types ?? []).map { $0.rawValue }
@@ -320,6 +320,7 @@ final class Model: ObservableObject {
     @Published var miniOn = false          // floating mini player
     @Published var clipFilter = "all"      // clipboard: all, pinned, links, colours, images     // confetti inside the notch (Settings > Toys)
     @Published var toastIcon = ""
+    @Published var toastProduct: Int? = nil      // which AirPods / Beats, for Apple's picture
     @Published var toastDetail = ""
     @Published var focusMode = ""
     @Published var islandOn = UserDefaults.standard.object(forKey: "island") as? Bool ?? true
@@ -329,16 +330,15 @@ final class Model: ObservableObject {
 
     init() {
         refreshNow()
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            guard let me = self else { return }
-            me.ticks += 1
-            if me.islandOn && (me.np.state == "playing" || me.ticks % 2 == 0) { me.refreshNow() }
-            if me.islandOn && me.ticks % 300 == 1 { me.refreshRain() }   // every 15 minutes
-        }
         startClipboard()
-        let sysTimer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkSystem() }
-        RunLoop.main.add(sysTimer, forMode: .common)
         watchVolume()
+    }
+
+    // every 3 s while the notch is on (Modules.swift): what's playing, and the rain forecast
+    func songTick() {
+        ticks += 1
+        if np.state == "playing" || ticks % 2 == 0 { refreshNow() }
+        if ticks % 300 == 1 { refreshRain() }   // every 15 minutes
     }
 
     // Downloads in progress (Safari, Chrome, Firefox, Arc...): looks for unfinished files in ~/Downloads
@@ -380,6 +380,7 @@ final class Model: ObservableObject {
                 if recent { found = true; name = base; bytes = b; frac = f; break }
             }
             DispatchQueue.main.async {
+                if !feature("downloads") { return }          // switched off while it was looking
                 if self.dlActive && !found && !self.dlName.isEmpty { self.toast("arrow.down.circle.fill", "Download done", self.dlName) }
                 if self.dlActive != found { self.dlActive = found }
                 if self.dlName != name { self.dlName = name }
@@ -460,7 +461,8 @@ final class Model: ObservableObject {
                     self.lastSongKey = key
                 }
                 self.np = n
-                if key != self.likeKey { self.refreshLike() }       // a new song: is it liked?
+                // a new song: is it liked? (only asked if the Like button or its shortcut is on)
+                if key != self.likeKey && (layoutOn("music.like") || feature("likeHotkey")) { self.refreshLike() }
                 self.loadLyrics(n)
                 self.npStamp = Date()
                 let before = self.artKey
@@ -498,11 +500,12 @@ final class Model: ObservableObject {
 
     // A short message that drops out of the notch for a moment.
     func toast(_ icon: String, _ text: String, _ detail: String = "", sound: String = "popup",
-               appIcon: NSImage? = nil, appURL: URL? = nil, seconds: Double = 2.6) {
+               appIcon: NSImage? = nil, appURL: URL? = nil, product: Int? = nil, seconds: Double = 2.6) {
         if sound != "none" { playSound(icon == "music.note" ? "song" : sound) }
         toastWork?.cancel()
         toastArt = false
         toastIcon = icon
+        toastProduct = product
         toastTint = nil
         toastAppIcon = appIcon
         toastAppURL = appURL

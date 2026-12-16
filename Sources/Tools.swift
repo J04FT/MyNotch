@@ -282,11 +282,12 @@ extension Model {
 
     // ---- lyrics ----
     func loadLyrics(_ n: NowPlaying) {
+        guard feature("lyrics") else { return }
         let key = n.title + "|" + n.artist
         if key == lyricsFor { return }
         lyricsFor = key
         lyrics = []
-        guard feature("lyrics"), !n.title.isEmpty else { return }
+        guard !n.title.isEmpty else { return }
         var c = URLComponents(string: "https://lrclib.net/api/get")!
         var q = [URLQueryItem(name: "artist_name", value: n.artist), URLQueryItem(name: "track_name", value: n.title)]
         if n.dur > 0 { q.append(URLQueryItem(name: "duration", value: String(Int(n.dur.rounded())))) }

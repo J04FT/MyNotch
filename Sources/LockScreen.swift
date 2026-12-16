@@ -224,9 +224,7 @@ final class LockWidget {
         p.backgroundColor = .clear
         p.hasShadow = false
         p.level = .screenSaver
-        let host = NSHostingView(rootView: LockWidgetsView(m: model, small: false))
-        host.sizingOptions = []
-        p.contentView = host
+        p.contentView = makeContent()
         win = p
         place()
         p.orderFrontRegardless()
@@ -247,6 +245,7 @@ final class LockWidget {
     func locked() {
         guard feature("lockScreen") else { return }
         if !ready { setup() }
+        if !(win?.contentView is NSHostingView<LockWidgetsView>) { win?.contentView = makeContent() }
         model.refreshNow()
         if LockStore.shared.has("weather") { LockStore.shared.refreshWeather() }
         if LockStore.shared.has("calendar") || LockStore.shared.has("reminders") { Agenda.shared.refresh() }
@@ -255,6 +254,16 @@ final class LockWidget {
         win?.orderFrontRegardless()
     }
     func unlocked() { win?.orderOut(nil) }
+    func makeContent() -> NSView {
+        let host = NSHostingView(rootView: LockWidgetsView(m: model, small: false))
+        host.sizingOptions = []
+        return host
+    }
+    // Switched off in Settings: throw the widgets away, so nothing in them keeps running
+    func switchOff() {
+        win?.orderOut(nil)
+        win?.contentView = nil
+    }
 }
 
 // ---- the widgets, laid out in rows (up to 620 points wide) ----

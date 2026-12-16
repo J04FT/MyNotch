@@ -92,6 +92,9 @@ struct PopupIcon: View {
                 // a notification: the app's own icon
                 Image(nsImage: icon).resizable().interpolation(.high)
                     .frame(width: size + (large ? 4 : 2), height: size + (large ? 4 : 2))
+            } else if PopupIcons.hasPicture(m.toastIcon, m.toastProduct) {
+                // your choice from Settings > Pop-ups > Customise Icons
+                PopupPicture(symbol: m.toastIcon, product: m.toastProduct, size: size + 4)
             } else if macPopups() {
                 // like macOS: a clean symbol in its colour, no coloured circle behind it
                 Image(systemName: sym)
