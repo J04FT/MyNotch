@@ -51,7 +51,22 @@ final class WelcomeStore: ObservableObject {
     static let shared = WelcomeStore()
     @Published var page = 0
     @Published var login = SMAppService.mainApp.status == .enabled
-    let pages = 4
+    let pages = 5
+}
+
+final class GuideWindow: NSObject {
+    static let shared = GuideWindow()
+    var win: NSWindow?
+    func open() {
+        if win == nil {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: MyNotchGuideView()))
+            w.title = "MyNotch Guide"
+            w.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+            w.setContentSize(NSSize(width: 760, height: 680)); w.minSize = NSSize(width: 620, height: 500)
+            w.isReleasedWhenClosed = false; w.center(); win = w
+        }
+        NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true); win?.makeKeyAndOrderFront(nil)
+    }
 }
 
 struct WelcomeView: View {
@@ -64,6 +79,7 @@ struct WelcomeView: View {
                 case 0: WelcomeHello()
                 case 1: WelcomePermissions()
                 case 2: WelcomeLook()
+                case 3: WelcomeGuideChoice()
                 default: WelcomeDone()
                 }
                 }
@@ -243,6 +259,8 @@ struct WelcomeLook: View {
     @ObservedObject var w = WelcomeStore.shared
     @AppStorage("layout.tabBar") var tabBar = "top"
     @AppStorage("layout.compact") var compact = false
+    @AppStorage("reducedBackground") var reducedBackground = false
+    @AppStorage("simpleMode") var simpleMode = false
     var body: some View {
         VStack(spacing: 16) {
             WelcomeTitle(symbol: "paintpalette.fill", colour: .orange, title: "Make it yours",
@@ -279,6 +297,22 @@ struct WelcomeLook: View {
                     }))
                     .labelsHidden().toggleStyle(.switch)
                 }
+                Divider().padding(.leading, 14)
+                WelcomeSettingRow(title: "Performance") {
+                    Picker("", selection: Binding(get: {
+                        simpleMode ? "simple" : (reducedBackground ? "reduced" : "original")
+                    }, set: { value in
+                        reducedBackground = value == "reduced"
+                        simpleMode = value == "simple"
+                        if simpleMode { model.islandTab = "music" }
+                        Modules.sync()
+                    })) {
+                        Text("Original").tag("original")
+                        Text("Reduced CPU").tag("reduced")
+                        Text("Simple Mode").tag("simple")
+                    }
+                    .labelsHidden().fixedSize()
+                }
             }
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quinary))
             .frame(maxWidth: 540)
@@ -298,6 +332,52 @@ struct WelcomeSettingRow<C: View>: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 40)
+    }
+}
+
+struct WelcomeGuideChoice: View {
+    var body: some View {
+        VStack(spacing: 18) {
+            WelcomeTitle(symbol: "book.closed.fill", colour: .blue, title: "How would you like to use MyNotch?", detail: "You can read the full guide now or discover features naturally as you use the app.")
+            VStack(spacing: 12) {
+                Button(action: { GuideWindow.shared.open() }) {
+                    Label("Read the detailed guide", systemImage: "book.closed.fill").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Learn as you go") { } .buttonStyle(.bordered).controlSize(.large)
+            }.frame(maxWidth: 360)
+            Text("The guide is always available from Settings > General.").font(.caption).foregroundStyle(.secondary)
+            Spacer()
+        }
+    }
+}
+
+struct GuideSection: View {
+    let symbol: String; let title: String; let text: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.accentColor).frame(width: 28)
+            VStack(alignment: .leading, spacing: 5) { Text(title).font(.headline); Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        }.padding(14).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quinary))
+    }
+}
+
+struct MyNotchGuideView: View {
+    var body: some View {
+        ScrollView { VStack(alignment: .leading, spacing: 14) {
+            Text("MyNotch Guide").font(.system(size: 30, weight: .bold))
+            Text("A complete reference for setup, customisation and everyday use.").foregroundStyle(.secondary)
+            GuideSection(symbol: "hand.draw.fill", title: "Opening and controlling the notch", text: "Point at the notch to open it, or choose click-to-open in Settings > Layout. Swipe sideways over Music to change tracks and swipe vertically to adjust volume. Right-click files and shelf items for actions without closing the notch.")
+            GuideSection(symbol: "music.note", title: "Music", text: "Choose Automatic, Spotify or Apple Music in Settings > Music. Automatic prefers Spotify when it is installed. The music card supports play, skip, like, lyrics, album art and playlists. Connect Spotify again if playlist or liked-song actions need permission.")
+            GuideSection(symbol: "rectangle.topthird.inset.filled", title: "Notch and Pill modes", text: "Notch mode follows the built-in camera area. Pill mode is designed for OLED Macs and can also be used on external displays. In Settings > Layout, choose a display, then tune the experimental width, height and position controls. Settings are saved separately for each display.")
+            GuideSection(symbol: "display.2", title: "External displays", text: "Choose Automatic, the built-in Mac display, or an external display. On screens without a physical notch, enable Drawn notch on screens without one. Use the white alignment preview to see exactly where the closed shape sits, then switch it off when finished.")
+            GuideSection(symbol: "tray.full.fill", title: "Shelf and files", text: "Drag files onto the notch to keep them on the shelf. Screenshots are watched from the macOS screenshot folder; Desktop is the default, but a changed screenshot location is followed automatically. Shelf items can be opened, revealed in Finder, shared, converted, compressed, renamed, pinned or removed.")
+            GuideSection(symbol: "gauge.with.dots.needle.67percent", title: "Performance", text: "Original mode keeps background checks most responsive. Reduced CPU mode spaces out non-urgent checks. Simple Mode keeps Music, Shelf and your customisation while hiding the other tabs and heavily reducing background work. Menu bar controls remain available.")
+            GuideSection(symbol: "lock.shield.fill", title: "Permissions", text: "Permissions are optional and are requested only by the features that need them: Accessibility for volume and shortcuts, Automation for music control, Calendars and Reminders for Today, Screen Recording for waveform and text capture, Camera for Mirror, and Full Disk Access for Focus information.")
+            GuideSection(symbol: "paintpalette.fill", title: "Appearance", text: "Themes, accent colours, glass, corner roundness, album-art lighting, pets, sounds and popup styles are all customisable. Album-art light can be increased without changing the Liquid Glass or Glass Bottom effects.")
+            GuideSection(symbol: "video.fill", title: "Meetings", text: "Enable Meeting countdown in Today & Weather to see your next supported Zoom, Teams, Google Meet, Webex or FaceTime event beside the camera. When the calendar event contains a recognised link, the open notch shows a Join button. Choose how many minutes ahead it should appear.")
+            GuideSection(symbol: "sparkles", title: "Popup icons", text: "In Pop-ups > Customise Icons, choose flat symbols, Fluent Emoji, Apple emoji, Apple 3D AirPods art or your own image where supported. Apple 3D is available for AirPods and Beats when macOS provides the matching animation; unsupported models safely fall back to the flat icon.")
+            GuideSection(symbol: "questionmark.circle", title: "If something is not working", text: "First check that the relevant app is open and playing, then revisit its permission in Settings > General. For a display issue, use the white alignment preview and reset that display's Pill alignment. You can reopen this guide from General at any time.")
+        }.padding(24) }.frame(minWidth: 620, minHeight: 500)
     }
 }
 

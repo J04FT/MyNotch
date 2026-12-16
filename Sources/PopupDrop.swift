@@ -26,7 +26,7 @@ struct PopupDrop: View {
                 HStack(spacing: 12) {
                     PopupIcon(m: m, size: 40, large: true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(m.toastText).font(pfont(15, .semibold)).foregroundColor(.white).lineLimit(1)
+                        Text(toastTitle(m)).font(pfont(15, .semibold)).foregroundColor(.white).lineLimit(1)
                         if !m.toastDetail.isEmpty {
                             Text(m.toastDetail).font(pfont(12.5, macPopups() ? .regular : .medium)).foregroundColor(popupDetailColour()).lineLimit(1)
                         }
@@ -38,7 +38,7 @@ struct PopupDrop: View {
             } else {
                 HStack(spacing: 8) {
                     PopupIcon(m: m, size: 22, large: false)
-                    Text(m.toastText).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1)
+                    Text(toastTitle(m)).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1)
                     if !m.toastDetail.isEmpty { Text(m.toastDetail).font(pfont(12)).foregroundColor(popupDetailColour()).lineLimit(1) }
                 }
                 .padding(.horizontal, 16)

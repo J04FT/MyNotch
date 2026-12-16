@@ -27,13 +27,13 @@ struct Press: ButtonStyle {
 // Little bouncing bars. Drawn with Core Animation, so the graphics chip does the work, not the CPU.
 struct Waveform: NSViewRepresentable {
     let hex: String
-    var live: Bool = true   // false = still bars (costs nothing); the closed notch uses this
-    var follow: Bool = feature("liveWave")   // true = the bars follow the real music instead of a set bounce
+    var live: Bool = true   // false = still bars
+    var follow: Bool = feature("liveWave")   // true = bars follow real audio
     func makeNSView(context: Context) -> NSView {
-        let lw = live && follow                 // moves with the real sound (Settings > Appearance > Waveform)
+        let lw = live && follow                 // moves with the real sound
         let v: NSView = lw ? LiveWaveView(frame: NSRect(x: 0, y: 0, width: 22, height: 16)) : NSView(frame: NSRect(x: 0, y: 0, width: 22, height: 16))
         v.wantsLayer = true
-        let durations: [CFTimeInterval] = [1.3, 1.7, 1.1, 1.5]   // slow and calm (also much lighter on the screen)
+        let durations: [CFTimeInterval] = [1.3, 1.7, 1.1, 1.5]
         for i in 0..<4 {
             let bar = CALayer()
             bar.frame = CGRect(x: CGFloat(i) * 5.5, y: 0, width: 3, height: 16)
@@ -51,7 +51,7 @@ struct Waveform: NSViewRepresentable {
             a.duration = durations[i]
             a.autoreverses = true
             a.repeatCount = .infinity
-            a.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 24, preferred: 20)   // no need for 120 fps on 4 little bars
+            a.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 24, preferred: 20)
             a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             a.beginTime = CACurrentMediaTime() + Double(i) * 0.09
             bar.add(a, forKey: "bounce")
@@ -82,6 +82,9 @@ struct IslandShape: Shape {
         set { bottom = newValue }
     }
     func path(in r: CGRect) -> Path {
+        if notchStyle() == "pill" {
+            return RoundedRectangle(cornerRadius: min(r.height / 2, 22), style: .continuous).path(in: r)
+        }
         var p = Path()
         let e = ear
         let b = min(bottom, (r.height - e) / 2)

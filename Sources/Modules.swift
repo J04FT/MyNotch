@@ -7,35 +7,45 @@ import SwiftUI
 // A repeating timer that only exists while something needs it
 final class Job {
     private var timer: Timer? = nil
-    private let every: TimeInterval
+    private let normalEvery: TimeInterval
+    private let reducedEvery: TimeInterval
+    private var activeEvery: TimeInterval = 0
     private let work: () -> Void
-    init(_ every: TimeInterval, _ work: @escaping () -> Void) { self.every = every; self.work = work }
+    init(_ normalEvery: TimeInterval, reduced reducedEvery: TimeInterval? = nil, _ work: @escaping () -> Void) {
+        self.normalEvery = normalEvery
+        self.reducedEvery = reducedEvery ?? normalEvery
+        self.work = work
+    }
+    private var every: TimeInterval { UserDefaults.standard.bool(forKey: "reducedBackground") ? reducedEvery : normalEvery }
     var running: Bool { return timer != nil }
     // returns true if this call started it or stopped it
     @discardableResult
     func set(_ on: Bool) -> Bool {
-        if on == running { return false }
+        if on == running && (!on || activeEvery == every) { return false }
+        if running { timer?.invalidate(); timer = nil }
         if on {
             let t = Timer(timeInterval: every, repeats: true) { [work] _ in work() }
             RunLoop.main.add(t, forMode: .common)
             timer = t
+            activeEvery = every
         } else {
-            timer?.invalidate()
-            timer = nil
+            activeEvery = 0
         }
         return true
     }
 }
 
 enum Modules {
-    static let songs = Job(3) { model.songTick() }
-    static let clipboard = Job(0.6) { model.checkClipboard() }
-    static let system = Job(2) { model.checkSystem() }              // mic, camera, downloads, live waveform
-    static let calls = Job(2) { checkCall() }
-    static let focus = Job(4) { focusTick() }
-    static let brightness = Job(0.3) { brightnessTick() }
+    static let songs = Job(3, reduced: 5) { model.songTick() }
+    static let clipboard = Job(0.6, reduced: 2) { model.checkClipboard() }
+    static let system = Job(2, reduced: 5) { model.checkSystem() }              // mic, camera, downloads, live waveform
+    // Calls are normally driven by app/microphone notifications. This is only
+    // a safety net for apps that do not emit either notification.
+    static let calls = Job(2, reduced: 60) { checkCall() }
+    static let focus = Job(4, reduced: 10) { focusTick() }
+    static let brightness = Job(0.3, reduced: 0.75) { brightnessTick() }
     static let volumeRetry = Job(10) { Modules.retryVolumeTap() }   // picks up the permission later
-    static let fullScreen = Job(1.5) { island.checkFullScreen() }
+    static let fullScreen = Job(1.5, reduced: 10) { island.checkFullScreen() }
     static let weather = Job(600) { WeatherStore.shared.refresh() }
     static let wallpaper = Job(600) { checkWallpaper() }
     static let meetings = Job(20) { Meetings.shared.tick() }
@@ -61,6 +71,15 @@ enum Modules {
 
     static func start() {
         sync()
+        startMicUsageWatcher()
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.didActivateApplicationNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
+                if model.islandOn && feature("callTimer") { checkCall() }
+            }
+        }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             DispatchQueue.main.async { Modules.sync() }     // a moment later, so every setting has its new value
         }
@@ -68,6 +87,7 @@ enum Modules {
 
     static func sync() {
         let notch = model.islandOn              // the main "MyNotch is on" switch
+        let backgroundOn = notch
 
         // the notch itself
         island.watchMouse(notch)
@@ -85,26 +105,28 @@ enum Modules {
 
         // mic and camera dots, downloads, live waveform
         let downloads = feature("downloads"), micCam = feature("micCam"), wave = feature("liveWave")
-        system.set(notch && (downloads || micCam || wave))
-        if changed("system", "\(notch) \(downloads) \(micCam) \(wave)") {
+        system.set(backgroundOn && (downloads || micCam || wave))
+        let staticOpen = UserDefaults.standard.object(forKey: "openWaveStatic") as? Bool ?? true
+        let closedWave = UserDefaults.standard.bool(forKey: "closedWaveAnim")
+        if changed("system", "\(notch) \(downloads) \(micCam) \(wave) \(staticOpen) \(closedWave)") {
             if !downloads { model.dlName = ""; model.dlActive = false }
             model.checkSystem()                 // applies the change straight away (and stops the sound listener)
         }
 
         // call timer (it can only notice a call while "Mic and camera in use" is on)
         let callTimer = feature("callTimer")
-        if calls.set(notch && callTimer && micCam) && !calls.running && notch { checkCall() }     // ends or clears a running call
+        if calls.set(backgroundOn && callTimer && micCam) && !calls.running && notch { checkCall() }     // ends or clears a running call
         if !callTimer && model.callStart != nil { model.callStart = nil }
 
         // Focus / Do Not Disturb
         let focusOn = feature("focus")
-        if focus.set(notch && focusOn) && focus.running { lastFocusSeen = nil }
+        if focus.set(backgroundOn && focusOn) && focus.running { lastFocusSeen = nil }
         if !focusOn { if !model.focusMode.isEmpty { model.focusMode = "" }; lastFocusSeen = nil }
 
         // brightness pop-up, and the volume and brightness keys
         let bright = feature("brightnessHUD")
-        if brightness.set(notch && bright) && brightness.running { lastBright = screenBrightness() ?? -1 }
-        if notch && (bright || feature("volumeKeys")) {
+        if brightness.set(backgroundOn && bright) && brightness.running { lastBright = screenBrightness() ?? -1 }
+        if backgroundOn && (bright || feature("volumeKeys")) {
             installVolumeTap()
             volumeRetry.set(volTapPort == nil)
         } else {
@@ -114,11 +136,17 @@ enum Modules {
 
         // hide in full screen
         let hideFS = feature("hideFullscreen")
-        fullScreen.set(notch && hideFS)
+        fullScreen.set(backgroundOn && hideFS)
         if changed("fullScreen", "\(notch) \(hideFS)") && notch { island.checkFullScreen() }
 
         // new screenshots onto the shelf
-        if notch && feature("screenshots") { if shotSource == nil { watchScreenshots() } }
+        if notch && feature("screenshots") {
+            // Follow the location set in macOS without requiring a restart.
+            if shotSource == nil || shotFolderPath != screenshotFolder() {
+                stopWatchingScreenshots()
+                watchScreenshots()
+            }
+        }
         else { stopWatchingScreenshots() }
 
         // Caps Lock
@@ -134,16 +162,18 @@ enum Modules {
 
         // next meeting countdown
         let meeting = feature("meeting")
-        meetings.set(notch && meeting)
+        meetings.set(backgroundOn && meeting)
         if changed("meeting", "\(notch) \(meeting) \(Meetings.lead)") {
             if notch && meeting { Meetings.shared.tick() } else { Meetings.shared.clear() }
         }
 
         // weather tab, and the wallpaper check for the glass
+        let simpleMode = UserDefaults.standard.bool(forKey: "simpleMode")
+        if simpleMode && model.islandTab != "music" && model.islandTab != "shelf" { model.islandTab = "music" }
         let weatherTab = LayoutStore.shared.visible.contains("weather")
-        if weather.set(notch && weatherTab) && weather.running { WeatherStore.shared.refresh() }
+        if weather.set(backgroundOn && weatherTab && !simpleMode) && weather.running { WeatherStore.shared.refresh() }
         let adapt = UserDefaults.standard.object(forKey: "look.glassAdapt") as? Bool ?? true
-        if wallpaper.set(notch && adapt) && wallpaper.running { checkWallpaper() }
+        if wallpaper.set(backgroundOn && adapt && !simpleMode) && wallpaper.running { checkWallpaper() }
 
         // update pop-ups
         if feature("updateAlerts") { UpdateAlert.shared.start() } else { UpdateAlert.shared.stop() }

@@ -61,13 +61,15 @@ func setPaused(_ on: Bool) {
 let callApps = ["com.apple.FaceTime", "us.zoom.xos", "com.microsoft.teams2", "com.microsoft.teams", "com.hnc.Discord",
                 "com.tinyspeck.slackmacgap", "Cisco-Systems.Spark", "com.cisco.webexmeetingsapp", "com.skype.skype", "com.google.Chrome.app.kjgfgldnnfoeklkmfkjfagphfepbbdan"]
 func checkCall() {
-    guard feature("callTimer"), !model.paused else {
+    guard model.islandOn, feature("callTimer"), !model.paused else {
         if model.callStart != nil { model.callStart = nil }
         return
     }
     // a call app is open and the microphone is in use
     let app = NSWorkspace.shared.runningApplications.contains { callApps.contains($0.bundleIdentifier ?? "") }
-    let on = app && model.micOn
+    let mic = micRunning()
+    if model.micOn != mic { model.micOn = mic }
+    let on = app && mic
     if on && model.callStart == nil { withAnimation(notchAnimation()) { model.callStart = Date() } }
     else if !on && model.callStart != nil {
         let mins = Int(Date().timeIntervalSince(model.callStart!) / 60)

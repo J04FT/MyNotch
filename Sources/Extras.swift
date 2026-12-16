@@ -109,7 +109,7 @@ enum Saver {
         let on = auto && low
         if on != model.saving {
             model.saving = on
-            if on { model.toast("leaf.fill", "Battery saver on", "effects paused") }
+            if on { model.toast("leaf.fill", "Battery saver on", "live audio, pet and confetti paused") }
         }
     }
 }
@@ -988,23 +988,50 @@ final class FolderWatch {
     static let shared = FolderWatch()
     var known = Set<String>()
     var sizes: [String: Int64] = [:]
-    var timer: Timer? = nil
+    var source: DispatchSourceFileSystemObject? = nil
+    var fd: Int32 = -1
+    var pendingPoll = false
     var folder = ""
     static var path: String {
         let p = UserDefaults.standard.string(forKey: "watch.folder") ?? ""
         return p.isEmpty ? NSHomeDirectory() + "/Downloads" : p
     }
     func restart() {
-        timer?.invalidate()
-        timer = nil
+        source?.cancel()
+        source = nil
+        // The dispatch source owns the descriptor and closes it in its cancel
+        // handler. Closing it here can race with a queued filesystem event.
+        fd = -1
         known = []
         sizes = [:]
         guard UserDefaults.standard.bool(forKey: "watch.on") else { return }
         folder = FolderWatch.path
         known = Set(list())
-        let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        let watchFD = open(folder, O_EVTONLY)
+        guard watchFD >= 0 else { return }
+        fd = watchFD
+        let s = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: watchFD,
+            eventMask: [.write, .extend, .attrib, .rename],
+            queue: DispatchQueue.global(qos: .utility))
+        s.setEventHandler { [weak self] in
+            guard let self else { return }
+            // Coalesce bursts while a download is being written.
+            DispatchQueue.main.async {
+                guard !self.pendingPoll else { return }
+                self.pendingPoll = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    self.pendingPoll = false
+                    self.poll()
+                }
+            }
+        }
+        s.setCancelHandler { [weak self] in
+            close(watchFD)
+            if let self, self.fd == watchFD { self.fd = -1 }
+        }
+        source = s
+        s.resume()
     }
     func list() -> [String] {
         return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { !$0.hasPrefix(".") }
@@ -1055,7 +1082,7 @@ struct ExtrasPage: View {
                 } header: {
                     SectionTitle("Battery")
                 } footer: {
-                    Text("Battery saver turns on in Low Power Mode or when you're on battery at 20% or less. It pauses the glow, the live waveform, the pet and confetti." + (m.saving ? " It's on right now." : ""))
+                    Text("Battery saver turns on in Low Power Mode or when you're on battery at 20% or less. It pauses live audio capture, the pet and confetti, while keeping album colours and animated bars visible." + (m.saving ? " It's on right now." : ""))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section {

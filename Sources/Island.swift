@@ -13,6 +13,7 @@ final class Island: NSObject {
     var openWork: DispatchWorkItem? = nil
     var dragCountAtDown = NSPasteboard(name: .drag).changeCount
     var pullAcc: CGFloat = 0
+    var lastMouseCheck = Date.distantPast
 
     // Open the notch (from hovering, a click, a pull down, or a shortcut)
     func openNotch(tab: String? = nil, keep: Bool = false) {
@@ -79,11 +80,19 @@ final class Island: NSObject {
     func setup() {
         let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
         let primary = NSScreen.screens.first
+        let builtIn = NSScreen.screens.first { screen in
+            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            return CGDisplayIsBuiltin(CGDirectDisplayID(n.uint32Value)) != 0
+        }
+        let targetChoice = UserDefaults.standard.string(forKey: "display.target") ?? "automatic"
         var target: NSScreen? = nil
         var fake = false
-        if feature("externalNotch"), let p = primary, p.safeAreaInsets.top == 0 { target = p; fake = true }
+        if targetChoice == "builtIn" { target = builtIn ?? notched }
+        else if targetChoice == "external" { target = NSScreen.screens.first { $0 != builtIn } }
+        else if feature("externalNotch"), let p = primary, p.safeAreaInsets.top == 0 { target = p; fake = true }
         else if let n = notched { target = n }
         else if feature("externalNotch"), let p = primary { target = p; fake = true }
+        if let t = target, t.safeAreaInsets.top == 0 { fake = true }
         let key = target.map { "\($0.frame)|\(fake)" } ?? "none"
         if key == screenKey { return }
         screenKey = key
@@ -102,7 +111,9 @@ final class Island: NSObject {
         }
         screen = sc
         let W = notchW + maxW, H = notchH + maxH
-        let w = KeyPanel(contentRect: NSRect(x: sc.frame.midX - W / 2, y: sc.frame.maxY - H, width: W, height: H),
+        let dx = notchStyle() == "pill" ? CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.x"))) : 0
+        let dy = notchStyle() == "pill" ? CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.y"))) : 0
+        let w = KeyPanel(contentRect: NSRect(x: sc.frame.midX - W / 2 + dx, y: sc.frame.maxY - H + dy, width: W, height: H),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2)
         w.isOpaque = false
@@ -113,6 +124,23 @@ final class Island: NSObject {
         w.contentView = nil
         win = w
         updateVisible()
+    }
+
+    func reposition() {
+        guard let w = win, let sc = screen, notchStyle() == "pill" else { return }
+        let dx = CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.x")))
+        let dy = CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.y")))
+        w.setFrameOrigin(NSPoint(x: sc.frame.midX - w.frame.width / 2 + dx, y: sc.frame.maxY - w.frame.height + dy))
+    }
+
+    func refreshPill() {
+        screenKey = ""
+        setup()
+    }
+
+    func pillSettingKey(_ name: String) -> String {
+        let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+        return "pill.\(id).\(name)"
     }
 
     func updateVisible() {
@@ -236,6 +264,17 @@ final class Island: NSObject {
 
     func mouseMoved() {
         guard model.islandOn, !hiddenFS, let w = win else { return }
+        // Global mouse monitors can deliver hundreds of events per second.
+        // Hovering the notch does not need that resolution.
+        let now = Date()
+        guard now.timeIntervalSince(lastMouseCheck) >= (1.0 / 60.0) else { return }
+        lastMouseCheck = now
+        // SwiftUI context menus are separate pop-up windows. Scrolling one
+        // should not look like the pointer leaving the notch.
+        if NSApp.windows.contains(where: { $0.isVisible && $0.level == .popUpMenu }) {
+            leaveWork?.cancel(); leaveWork = nil
+            return
+        }
         let p = NSEvent.mouseLocation
         let inside = islandRect().insetBy(dx: -4, dy: -4).contains(p)
         // a real drag only: the drag clipboard changes when you start dragging a file, but not when you just click

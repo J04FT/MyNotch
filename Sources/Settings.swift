@@ -16,7 +16,9 @@ let accentColours = [AccentColour(name: "Amber", hex: "FFB833"), AccentColour(na
 
 // Each feature can be switched off in Settings > Features. Everything starts switched on.
 let offToStart: Set<String> = ["liveWave", "lockScreen"]
+let simpleModeFeatures: Set<String> = ["screenshots", "clipboard", "downloads", "artColours"]
 func feature(_ key: String) -> Bool {
+    if UserDefaults.standard.bool(forKey: "simpleMode") && !simpleModeFeatures.contains(key) { return false }
     return UserDefaults.standard.object(forKey: "feat." + key) as? Bool ?? !offToStart.contains(key)
 }
 
@@ -194,6 +196,7 @@ final class SettingsForm: ObservableObject {
     @Published var clientID = ""
     @Published var spotifyNote = Spotify.connected ? "Connected." : ""
     @Published var waiting = false
+    @Published var showReleaseNotes = false
 }
 
 // ---- the window ----
@@ -514,8 +517,10 @@ struct OpenNotchPreview: View {
 // The closed notch playing example pop-ups, one after another
 struct PopupPreview: View {
     @ObservedObject var m: Model
+    @ObservedObject var iconStore = IconStore.shared
     @AppStorage("feat.colourPopups") var colours = true
     @AppStorage("popupStyle") var style = "small"            // Small, Medium or Large
+    @AppStorage("popup.corner") var popupCorner = 10.0
     // redraw straight away when a Style option changes
     @AppStorage("popup.mac") var mac = false
     @AppStorage("popup.anim") var anim = false
@@ -528,13 +533,20 @@ struct PopupPreview: View {
                                                ("moon.fill", "Do Not Disturb on", ""), ("battery.25", "Low battery", "18%"),
                                                ("mic.slash.fill", "Mic muted", ""), ("camera.viewfinder", "Screenshot", "on the shelf")]
 
+    func sampleProduct() -> Int {
+        let last = UserDefaults.standard.integer(forKey: "icons.lastProduct")
+        if AppleArt.movie(last) != nil { return last }
+        return [8230, 8231, 8217, 8212].first(where: { AppleArt.movie($0) != nil }) ?? 8217
+    }
+
     // the sample's icon, drawn the same way as a real pop-up's (PopupIcon)
     @ViewBuilder
     func icon(_ s: (String, String, String), size: CGFloat, large: Bool) -> some View {
         let colour = colours ? popupColour(s.0, fallback: mac ? .white : amber) : (mac ? Color.white : amber)
         let sym = popupSymbol(s.0, s.2)
-        if PopupIcons.hasPicture(s.0, nil) {
-            PopupPicture(symbol: s.0, product: nil, size: size + 4)
+        let product = s.0 == "airpodspro" ? (sampleProduct()) : nil
+        if PopupIcons.hasPicture(s.0, product) {
+            PopupPicture(symbol: s.0, product: product, size: size + 4)
         } else if mac {
             Image(systemName: sym)
                 .font(.system(size: large ? 22 : 14, weight: .semibold))
@@ -582,7 +594,7 @@ struct PopupPreview: View {
                     }
                     .frame(height: 32)
                     .padding(.horizontal, 8)
-                    .background(IslandShape(bottom: 10).fill(Color.black))
+                    .background(IslandShape(bottom: CGFloat(popupCorner)).fill(Color.black))
                     .id(anim ? 0 : i)          // with animated icons it stays the same pop-up, so the icon can bounce and morph
                     .transition(.opacity)
                 } else {
@@ -625,7 +637,7 @@ struct PopupPreview: View {
                         .padding(.bottom, large ? 6 : 4)
                     }
                     .frame(width: large ? 330 : 260)
-                    .background(IslandShape(bottom: large ? 22 : 14).fill(Color.black))
+                    .background(IslandShape(bottom: CGFloat(popupCorner)).fill(Color.black))
                     .id(anim ? 0 : i)
                     .transition(.opacity)
                 }
@@ -844,7 +856,7 @@ struct FeaturesPage: View {
                     }
                     FeatureGroup("Extras", footer: "Set these up in Settings > Extras.") {
                         FeatureCard("lowBattery", "Low battery warnings", "A pop-up at 20%, 10% and 5%.", "battery.25percent", .red)
-                        FeatureCard(setting: "saver.auto", "Battery saver", "Pauses the glow, live waveform, pet and confetti in Low Power Mode or below 20%.", "leaf.fill", .green)
+                        FeatureCard(setting: "saver.auto", "Battery saver", "Pauses live audio capture, pet and confetti in Low Power Mode or below 20%.", "leaf.fill", .green)
                         FeatureCard(setting: "watch.on", defaultOn: false, "Watch a folder", "New files in Downloads (or a folder you pick) land on the shelf.", "folder.fill", .blue)
                         BoundFeatureCard(title: "Stats tab", detail: "Processor, memory, disk and battery at a glance.", symbol: "gauge.with.dots.needle.50percent", colour: .purple, on: tabShown("stats"))
                         BoundFeatureCard(title: "Pomodoro", detail: "Focus and break timers that run one after another.", symbol: "leaf.fill", colour: .red, on: toolShown("pomodoro"))
@@ -1086,6 +1098,14 @@ struct AppearancePage: View {
                             Text(feature("liveWave")
                                  ? "Moves with the real sound. Needs Screen & System Audio Recording; nothing is recorded. While it listens, macOS shows a purple sharing icon in the menu bar."
                                  : "A gentle bounce while music plays. No permission needed.")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                    Toggle(isOn: Binding(get: { UserDefaults.standard.object(forKey: "openWaveStatic") as? Bool ?? true },
+                                         set: { UserDefaults.standard.set($0, forKey: "openWaveStatic"); m.objectWillChange.send() })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Keep the waveform static in the open notch")
+                            Text("Uses no animation timer while the notch is open. The closed-notch waveform keeps its own setting.")
                                 .font(.caption).foregroundColor(.secondary)
                         }
                     }

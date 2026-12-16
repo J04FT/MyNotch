@@ -42,6 +42,7 @@ struct PetView: View {
     }
 }
 
+
 struct PetBody: View {
     let style: String
     let colour: Color
@@ -73,6 +74,48 @@ struct PetBody: View {
                 }
                 .fill(colour).frame(width: s, height: s)
                 RoundedRectangle(cornerRadius: s * 0.4, style: .continuous).fill(colour).frame(width: s * 0.9, height: s * 0.72).offset(y: s * 0.1)
+            case "fox":
+                HStack(spacing: s * 0.42) {
+                    Triangle().fill(colour).frame(width: s * 0.34, height: s * 0.42)
+                    Triangle().fill(colour).frame(width: s * 0.34, height: s * 0.42)
+                }.offset(y: -s * 0.28)
+                RoundedRectangle(cornerRadius: s * 0.38, style: .continuous).fill(colour)
+                    .frame(width: s * 0.92, height: s * 0.72).offset(y: s * 0.12)
+                Ellipse().fill(Color.white.opacity(0.78)).frame(width: s * 0.42, height: s * 0.24).offset(y: s * 0.24)
+            case "owl":
+                Circle().fill(colour).frame(width: s * 0.94, height: s * 0.94)
+                HStack(spacing: s * 0.08) {
+                    Circle().fill(Color.white.opacity(0.85)).frame(width: s * 0.36, height: s * 0.36)
+                    Circle().fill(Color.white.opacity(0.85)).frame(width: s * 0.36, height: s * 0.36)
+                }
+                Triangle().fill(Color.black.opacity(0.8)).frame(width: s * 0.13, height: s * 0.16).offset(y: s * 0.18)
+            case "turtle":
+                Ellipse().fill(colour).frame(width: s * 0.94, height: s * 0.76).offset(y: s * 0.08)
+                Circle().fill(colour.opacity(0.72)).frame(width: s * 0.34, height: s * 0.34).offset(x: s * 0.34, y: -s * 0.12)
+                HStack(spacing: s * 0.08) {
+                    Circle().fill(colour.opacity(0.6)).frame(width: s * 0.17, height: s * 0.17)
+                    Circle().fill(colour.opacity(0.6)).frame(width: s * 0.17, height: s * 0.17)
+                }.offset(y: s * 0.38)
+            case "koala":
+                HStack(spacing: s * 0.72) {
+                    Circle().fill(colour.opacity(0.72)).frame(width: s * 0.34, height: s * 0.34)
+                    Circle().fill(colour.opacity(0.72)).frame(width: s * 0.34, height: s * 0.34)
+                }.offset(y: -s * 0.22)
+                RoundedRectangle(cornerRadius: s * 0.42, style: .continuous).fill(colour)
+                    .frame(width: s * 0.88, height: s * 0.76).offset(y: s * 0.1)
+                Ellipse().fill(colour.opacity(0.55)).frame(width: s * 0.18, height: s * 0.26).offset(y: s * 0.17)
+            case "raccoon":
+                RoundedRectangle(cornerRadius: s * 0.4, style: .continuous).fill(colour)
+                    .frame(width: s * 0.92, height: s * 0.8).offset(y: s * 0.08)
+                Capsule().fill(colour.opacity(0.55)).frame(width: s * 0.8, height: s * 0.2).offset(y: -s * 0.08)
+                Circle().stroke(colour.opacity(0.7), lineWidth: max(1, s * 0.07)).frame(width: s * 0.2, height: s * 0.2).offset(x: s * 0.27, y: s * 0.34)
+            case "dino":
+                RoundedRectangle(cornerRadius: s * 0.32, style: .continuous).fill(colour)
+                    .frame(width: s * 0.92, height: s * 0.72).offset(y: s * 0.12)
+                HStack(spacing: s * 0.03) {
+                    ForEach(0..<3, id: \.self) { _ in Triangle().fill(colour).frame(width: s * 0.18, height: s * 0.22) }
+                }.offset(y: -s * 0.38)
+                Circle().fill(colour).frame(width: s * 0.38, height: s * 0.38).offset(x: s * 0.28, y: -s * 0.2)
             default:   // blob
                 RoundedRectangle(cornerRadius: s * 0.45, style: .continuous).fill(colour).frame(width: s, height: s * 0.82).offset(y: s * 0.06)
             }
@@ -94,6 +137,17 @@ struct PetBody: View {
             }
         }
         .frame(width: s, height: s)
+    }
+}
+
+struct Triangle: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -384,12 +438,46 @@ struct ToysPage: View {
             }
                 }
                 Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Choose a pet").font(.headline)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 10)], spacing: 10) {
+                            ForEach([(id: "blob", name: "Blob"), (id: "cat", name: "Cat"),
+                                     (id: "ghost", name: "Ghost"), (id: "bot", name: "Robot"),
+                                     (id: "fox", name: "Fox"), (id: "owl", name: "Owl"),
+                                     (id: "turtle", name: "Turtle"), (id: "koala", name: "Koala"),
+                                     (id: "raccoon", name: "Raccoon"), (id: "dino", name: "Dino")], id: \.id) { item in
+                                Button { style = item.id } label: {
+                                    VStack(spacing: 5) {
+                                        PetBody(style: item.id, colour: colourHex.isEmpty ? amber : hexColor(colourHex), size: 34,
+                                                blink: false, asleep: false, look: 0, happy: true)
+                                        Text(item.name).font(.caption).foregroundStyle(.primary)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 66)
+                                    .padding(6)
+                                    .background(RoundedRectangle(cornerRadius: 10).fill(style == item.id ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08)))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(style == item.id ? Color.accentColor : .clear, lineWidth: 1))
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                } header: {
+                    SectionTitle("Preview")
+                } footer: {
+                    Text("Click a preview to select that pet.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
                     Toggle("A pet beside the camera", isOn: $pet)
                     Picker("Pet", selection: $style) {
                         Text("Blob").tag("blob")
                         Text("Cat").tag("cat")
                         Text("Ghost").tag("ghost")
                         Text("Robot").tag("bot")
+                        Text("Fox").tag("fox")
+                        Text("Owl").tag("owl")
+                        Text("Turtle").tag("turtle")
+                        Text("Koala").tag("koala")
+                        Text("Raccoon").tag("raccoon")
+                        Text("Dino").tag("dino")
                     }
                     .pickerStyle(.segmented)
                     Toggle("Use my accent colour", isOn: Binding(get: { colourHex.isEmpty }, set: { v in colourHex = v ? "" : "7BD88F" }))

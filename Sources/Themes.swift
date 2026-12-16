@@ -26,6 +26,7 @@ let themePresets: [Theme] = [
     Theme(name: "Neon", emoji: "⚡️", accent: "FF2BD6", edge: "neon", corner: 26, font: "rounded", glow: 1.6, popup: "medium", closedWave: true),
     Theme(name: "Retro", emoji: "👾", accent: "3DDC84", edge: "neon", corner: 10, font: "mono", artColours: false, glow: 0),
     Theme(name: "Minimal", emoji: "◻️", accent: "FFFFFF", edge: "none", corner: 18, artColours: false, glow: 0),
+    Theme(name: "Simple", emoji: "▫️", accent: "D9E2EA", edge: "none", corner: 14, font: "rounded", artColours: false, glow: 0, popup: "small"),
     Theme(name: "Sunset", emoji: "🌅", accent: "FF8A5C", body: "gradient", top: "3A1C4A", bottom: "120812", corner: 26, font: "rounded", glow: 1.3, popup: "large"),
     Theme(name: "Ocean", emoji: "🌊", accent: "4DA3FF", body: "glassBottom", corner: 24, glow: 1.2, popup: "medium"),
     Theme(name: "Forest", emoji: "🌲", accent: "7BD88F", body: "gradient", top: "10291A", bottom: "030805", corner: 22, font: "serif", glow: 1),
@@ -223,7 +224,8 @@ struct AlbumLight: View {
         Group {
             if onGlass {
                 // the album's colour washed across most of the island, stronger as the slider goes up
-                RadialGradient(colors: [tint.opacity(min(0.5, 0.25 * k)), tint.opacity(min(0.25, 0.11 * k)), tint.opacity(0)],
+                // This is the album-light overlay only; the Liquid Glass material remains unchanged.
+                RadialGradient(colors: [tint.opacity(min(0.82, 0.42 * k)), tint.opacity(min(0.45, 0.20 * k)), tint.opacity(0)],
                                center: at, startRadius: 10, endRadius: size.width * (0.55 + 0.15 * min(k, 2)))
             } else {
                 ZStack {

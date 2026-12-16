@@ -177,6 +177,54 @@ enum Spotify {
         }
     }
 
+    static func removeFromPlaylist(_ playlist: String, _ uri: String, _ done: @escaping (Bool) -> Void) {
+        accessToken { tok in
+            guard let tok = tok, let url = URL(string: "https://api.spotify.com/v1/playlists/" + playlist + "/items") else {
+                DispatchQueue.main.async { done(false) }; return
+            }
+            var r = URLRequest(url: url)
+            r.httpMethod = "DELETE"
+            r.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: ["tracks": [["uri": uri]]])
+            r.timeoutInterval = 8
+            URLSession.shared.dataTask(with: r) { _, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                DispatchQueue.main.async { done((200...204).contains(code)) }
+            }.resume()
+        }
+    }
+
+    // Playlist ids containing the current track. The callback is delivered on the main thread.
+    static func playlistsContaining(_ playlistIDs: [String], uri: String, _ done: @escaping (Set<String>) -> Void) {
+        guard !playlistIDs.isEmpty, uri.hasPrefix("spotify:track:") else { done([]); return }
+        accessToken { tok in
+            guard let tok = tok else { DispatchQueue.main.async { done([]) }; return }
+            let group = DispatchGroup()
+            let lock = NSLock()
+            var containing = Set<String>()
+            for id in playlistIDs {
+                guard let url = URL(string: "https://api.spotify.com/v1/playlists/\(id)/items?limit=100") else { continue }
+                group.enter()
+                var request = URLRequest(url: url)
+                request.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+                request.timeoutInterval = 8
+                URLSession.shared.dataTask(with: request) { data, response, _ in
+                    defer { group.leave() }
+                    guard (response as? HTTPURLResponse)?.statusCode == 200,
+                          let object = data.flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+                          let items = object["items"] as? [[String: Any]] else { return }
+                    let found = items.contains { item in
+                        let track = (item["track"] ?? item["episode"]) as? [String: Any]
+                        return (track?["uri"] as? String) == uri
+                    }
+                    if found { lock.lock(); containing.insert(id); lock.unlock() }
+                }.resume()
+            }
+            group.notify(queue: .main) { done(containing) }
+        }
+    }
+
     static func encodeURI(_ uri: String) -> String {
         return uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? uri
     }

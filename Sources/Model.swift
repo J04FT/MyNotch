@@ -226,9 +226,16 @@ final class Model: ObservableObject {
             if !islandHover && soundPanel { soundPanel = false }
             if !islandHover && playlistPanel { playlistPanel = false }
             if !islandHover && customTimer { customTimer = false }
-            if islandHover && !oldValue && feature("liveWave") && np.state == "playing" { AudioViz.shared.start() }
+            let staticOpen = UserDefaults.standard.object(forKey: "openWaveStatic") as? Bool ?? true
+            let closedLive = UserDefaults.standard.bool(forKey: "closedWaveAnim")
+                && UserDefaults.standard.bool(forKey: "feat.liveWave")
+            if !islandHover && !closedLive && AudioViz.shared.running { AudioViz.shared.stop() }
+            if islandHover && !oldValue && feature("liveWave") && np.state == "playing"
+                && (!staticOpen || closedLive) { AudioViz.shared.start() }
             if islandHover && !oldValue { refreshToggles() }
-            if islandHover != oldValue { playSound(islandHover ? "open" : "close") }
+            if islandHover != oldValue {
+                playSound(islandHover ? "open" : "close")
+            }
         }
     }
     // Tools tab
@@ -299,6 +306,7 @@ final class Model: ObservableObject {
     }
 
     @Published var toastText = ""
+    @Published var toastCount = 1
     @Published var party: Date? = nil
     @Published var keepOpen = false        // opened by a shortcut: don't close until the pointer has been in it
     @Published var callStart: Date? = nil  // on a call (FaceTime, Zoom, Teams…): when it started
@@ -325,6 +333,7 @@ final class Model: ObservableObject {
     @Published var focusMode = ""
     @Published var islandOn = UserDefaults.standard.object(forKey: "island") as? Bool ?? true
     var toastWork: DispatchWorkItem? = nil
+    var toastKey = ""
     var artKey = ""
     var ticks = 0
 
@@ -436,11 +445,19 @@ final class Model: ObservableObject {
         // live waveform: only listens while something's playing
         // (only while the notch is open, or the closed-notch bars are set to move: macOS shows its
         //  "sharing" icon in the menu bar whenever an app listens to the Mac's sound)
+        let staticOpen = UserDefaults.standard.object(forKey: "openWaveStatic") as? Bool ?? true
+        let closedLive = UserDefaults.standard.bool(forKey: "closedWaveAnim")
+            && UserDefaults.standard.bool(forKey: "feat.liveWave")
         if feature("liveWave") && islandOn && !paused && np.state == "playing"
-            && (islandHover || UserDefaults.standard.bool(forKey: "closedWaveAnim")) { AudioViz.shared.start() }
+            && ((islandHover && !staticOpen) || closedLive) { AudioViz.shared.start() }
         else if AudioViz.shared.running { AudioViz.shared.stop() }
         if !islandOn { return }
-        if feature("downloads") { checkDownloads() } else if dlActive { dlActive = false }
+        // A closed, idle notch does not need a full Downloads directory scan.
+        // Start checking as soon as it is opened, and keep checking while a
+        // download is active so the progress indicator remains live.
+        if feature("downloads") {
+            if islandHover || dlActive { checkDownloads() }
+        } else if dlActive { dlActive = false }
         let mic = feature("micCam") && micRunning(), cam = feature("micCam") && cameraRunning()
         if mic != micOn { micOn = mic }
         if cam != camOn { camOn = cam }
@@ -450,6 +467,7 @@ final class Model: ObservableObject {
         DispatchQueue.global().async {
             let n = Music.nowPlaying()
             DispatchQueue.main.async {
+                let wasPlaying = self.np.state == "playing"
                 let key = n.title + "|" + n.artist
                 if !n.title.isEmpty && key != self.lastSongKey {
                     // a new song: quick pop-up beside the notch (not on the first look, or if paused)
@@ -461,6 +479,7 @@ final class Model: ObservableObject {
                     self.lastSongKey = key
                 }
                 self.np = n
+                if wasPlaying != (n.state == "playing") { Modules.sync() }
                 // a new song: is it liked? (only asked if the Like button or its shortcut is on)
                 if key != self.likeKey && (layoutOn("music.like") || feature("likeHotkey")) { self.refreshLike() }
                 self.loadLyrics(n)
@@ -488,7 +507,8 @@ final class Model: ObservableObject {
         artKey = key
         if n.art.isEmpty { art = nil; return }
         if n.art.hasPrefix("file:") {
-            art = NSImage(contentsOfFile: String(n.art.dropFirst(5)))
+            let path = String(n.art.dropFirst(5))
+            loadLocalArt(path, key: key, retry: 3)
             return
         }
         guard let url = URL(string: n.art) else { art = nil; return }
@@ -498,10 +518,25 @@ final class Model: ObservableObject {
         }.resume()
     }
 
+    private func loadLocalArt(_ path: String, key: String, retry: Int) {
+        guard artKey == key else { return }
+        if let image = NSImage(contentsOfFile: path) {
+            art = image
+            artArrived()       // keep the open card and colour extraction in sync
+        } else if retry > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                self.loadLocalArt(path, key: key, retry: retry - 1)
+            }
+        }
+    }
+
     // A short message that drops out of the notch for a moment.
     func toast(_ icon: String, _ text: String, _ detail: String = "", sound: String = "popup",
                appIcon: NSImage? = nil, appURL: URL? = nil, product: Int? = nil, seconds: Double = 2.6) {
         if sound != "none" { playSound(icon == "music.note" ? "song" : sound) }
+        let key = icon + "|" + text + "|" + detail
+        if key == toastKey && !toastText.isEmpty { toastCount += 1 }
+        else { toastKey = key; toastCount = 1 }
         toastWork?.cancel()
         toastArt = false
         toastIcon = icon
@@ -513,6 +548,8 @@ final class Model: ObservableObject {
         toastDetail = detail
         let w = DispatchWorkItem { [weak self] in
             self?.toastText = ""
+            self?.toastCount = 1
+            self?.toastKey = ""
             self?.toastAppURL = nil
         }
         toastWork = w

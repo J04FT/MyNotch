@@ -51,9 +51,12 @@ func handleVolumeKey(_ code: Int, fine: Bool) {
 func screenshotFolder() -> String {
     let v = CFPreferencesCopyAppValue("location" as CFString, "com.apple.screencapture" as CFString) as? String
     let p = (v?.isEmpty == false ? v! : "~/Desktop")
+    // macOS normally stores a path, but accept a file URL too.
+    if let u = URL(string: p), u.isFileURL { return u.path }
     return (p as NSString).expandingTildeInPath
 }
 var shotSource: DispatchSourceFileSystemObject? = nil
+var shotFolderPath = ""
 var shotSeen: Set<String> = []
 func scanScreenshots() {
     let dir = screenshotFolder()
@@ -71,10 +74,12 @@ func scanScreenshots() {
     }
 }
 func watchScreenshots() {
-    let fd = open(screenshotFolder(), O_EVTONLY)
+    let folder = screenshotFolder()
+    let fd = open(folder, O_EVTONLY)
     if fd < 0 { return }
-    if let items = try? FileManager.default.contentsOfDirectory(atPath: screenshotFolder()) {
-        shotSeen = Set(items.map { screenshotFolder() + "/" + $0 })      // old ones don't count
+    shotFolderPath = folder
+    if let items = try? FileManager.default.contentsOfDirectory(atPath: folder) {
+        shotSeen = Set(items.map { folder + "/" + $0 })      // old ones don't count
     }
     let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
     src.setEventHandler { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { scanScreenshots() } }
@@ -86,6 +91,7 @@ func watchScreenshots() {
 func stopWatchingScreenshots() {
     shotSource?.cancel()
     shotSource = nil
+    shotFolderPath = ""
 }
 
 // ---- Caps Lock ----

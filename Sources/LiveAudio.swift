@@ -32,7 +32,7 @@ final class AudioViz: NSObject, SCStreamOutput {
                 let cfg = SCStreamConfiguration()
                 cfg.capturesAudio = true
                 cfg.excludesCurrentProcessAudio = true
-                cfg.sampleRate = 24000
+                cfg.sampleRate = 12000
                 cfg.channelCount = 1
                 cfg.width = 2
                 cfg.height = 2
@@ -85,7 +85,7 @@ final class LiveWaveView: NSView {
         timer?.invalidate()
         timer = nil
         guard window != nil else { return }
-        let t = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1.0 / 12.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

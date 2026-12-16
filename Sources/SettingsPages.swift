@@ -128,8 +128,20 @@ struct GeneralPage2: View {
     @ObservedObject var m: Model
     @ObservedObject var f = SettingsForm.shared
     @AppStorage("saver.auto") var saverAuto = true
+    @AppStorage("reducedBackground") var reducedBackground = false
+    @AppStorage("simpleMode") var simpleMode = false
     var body: some View {
         Form {
+            Section {
+                Button(action: { GuideWindow.shared.open() }) {
+                    Label("Open the detailed MyNotch guide", systemImage: "book.closed.fill")
+                }
+            } header: {
+                SectionTitle("Guide")
+            } footer: {
+                Text("Read about music, the shelf, displays, Pill alignment, performance, permissions and troubleshooting.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section {
                 HStack(spacing: 12) {
                     Circle().fill(m.islandOn ? Color.green : Color.secondary).frame(width: 9, height: 9)
@@ -153,8 +165,24 @@ struct GeneralPage2: View {
                     } catch { f.loginError = error.localizedDescription }
                 }
                 if !f.loginError.isEmpty { Text(f.loginError).font(.caption).foregroundColor(.red) }
+                Toggle(isOn: Binding(get: { reducedBackground }, set: { reducedBackground = $0; Modules.sync() })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reduced background activity")
+                        Text("Slows nonessential background checks to reduce CPU usage. Turn it off for the original fastest response times.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle(isOn: Binding(get: { simpleMode }, set: { simpleMode = $0; if $0 { m.islandTab = "music" }; Modules.sync() })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Simple Mode")
+                        Text("Shows only Music and Shelf, while keeping your customisation and heavily reducing CPU usage.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                SectionTitle("Status and performance")
             }
-            // like MyDock: Control Centre style tiles for the things people switch most
+            // Quick switches are shortcuts to the full controls on their dedicated pages.
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
                     QuickTile(title: "Glass", symbol: "drop.fill", colour: .cyan, isOn: glassBinding())
@@ -175,37 +203,46 @@ struct GeneralPage2: View {
                 .padding(.vertical, 4)
             } header: {
                 SectionTitle("Quick switches")
+            } footer: {
+                Text("Fast on/off controls for common features. Their full options are on the matching settings pages.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                if f.showReleaseNotes {
+                    VStack(alignment: .leading, spacing: 12) {
                 WhatsNewRow(symbol: "arrow.down.circle.fill", colour: .blue, title: "Update pop-ups", detail: "A pop-up in the notch when a new version is out. Switch it off in General > Updates.")
+                WhatsNewRow(symbol: "gauge.with.dots.needle.67percent", colour: .green, title: "Lower CPU usage", detail: "Reduced background activity and Simple Mode keep MyNotch responsive while reducing nonessential checks.")
+                WhatsNewRow(symbol: "rectangle.topthird.inset.filled", colour: .indigo, title: "Pill / Dynamic Island mode", detail: "Choose Notch or Pill mode, select a display, and tune each display's width, height and alignment in Layout.")
+                WhatsNewRow(symbol: "display.2", colour: .teal, title: "External display support", detail: "Place MyNotch on the built-in display or an external monitor, with a white alignment preview for precise positioning.")
+                WhatsNewRow(symbol: "heart.fill", colour: .pink, title: "Playlist membership ticks", detail: "Spotify and Apple Music show an accent-colour tick beside playlists that already contain the current song, updating after you add it.")
+                WhatsNewRow(symbol: "book.closed.fill", colour: .blue, title: "Detailed guide", detail: "Read the full in-app guide from Welcome or Settings > General, covering setup, music, shelf, displays, permissions and performance.")
+                WhatsNewRow(symbol: "video.fill", colour: .green, title: "Meeting countdown and Join", detail: "Your next Zoom, Teams, Google Meet, Webex or FaceTime event shows its countdown and a Join button when a link is available.")
+                WhatsNewRow(symbol: "sparkles", colour: .orange, title: "Custom pop-up icons", detail: "Choose flat symbols, Fluent Emoji, Apple emoji, Apple 3D AirPods art or your own pictures for supported pop-ups.")
                 WhatsNewRow(symbol: "keyboard", colour: .gray, title: "Music shortcuts", detail: "Control-Option-L likes the song, Control-Option-P adds it to a playlist. Change the keys of any shortcut in Shortcuts.")
                 WhatsNewRow(symbol: "heart.fill", colour: .pink, title: "Like and playlist buttons", detail: "A heart (Spotify) or star (Apple Music) beside repeat, and add-to-playlist beside shuffle. Hide either in Music. For Spotify, press Connect again in Music once.")
                 WhatsNewRow(symbol: "text.alignleft", colour: .orange, title: "Easier teleprompter", detail: "It closes by itself when your script ends. Stop it any time with Stop prompter, or from the menu bar icon.")
                 WhatsNewRow(symbol: "camera.metering.center.weighted", colour: .indigo, title: "Hides fully behind the camera", detail: "With nothing showing, the closed notch now sits right inside the real one, curved corners and all.")
                 WhatsNewRow(symbol: "bubble.left.and.bubble.right.fill", colour: .purple, title: "Join the Discord", detail: "Get help, suggest ideas and show off your setup. The link is in About.")
+                    }
+                    .padding(.vertical, 6)
+                }
             } header: {
-                SectionTitle("New in version 1.1")
+                Button { withAnimation(.easeInOut(duration: 0.2)) { f.showReleaseNotes.toggle() } } label: {
+                    HStack {
+                        SectionTitle("What's new in version 1.2")
+                        Spacer()
+                        Image(systemName: f.showReleaseNotes ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            Section {
-                WhatsNewRow(symbol: "apple.logo", colour: .gray, title: "Mac style pop-ups", detail: "Apple's look, animated icons, the real battery level and their own font, each one optional. In Pop-ups.")
-                WhatsNewRow(symbol: "camera.metering.center.weighted", colour: .teal, title: "Spacing beside the camera", detail: "Icons never slip under the camera now. Set the gap and the room on the outside in Layout.")
-                WhatsNewRow(symbol: "rectangle.topthird.inset.filled", colour: .indigo, title: "Straight or curved corners", detail: "Turn off Curved top corners in Themes & Appearance for a notch flush with the camera.")
-                WhatsNewRow(symbol: "menubar.rectangle", colour: .brown, title: "Menu bar manager", detail: "Hide menu bar icons and reach the ones behind the notch. Turn it on in Menu Bar.")
-                WhatsNewRow(symbol: "lock.fill", colour: .indigo, title: "Lock screen gallery", detail: "Pick lock screen widgets from live previews, including your day as a timeline.")
-                WhatsNewRow(symbol: "drop.fill", colour: .cyan, title: "Glass", detail: "Black at the camera, fading into Liquid Glass. Fine-tune it in Themes & Appearance.")
-                WhatsNewRow(symbol: "circle.circle.fill", colour: .purple, title: "The Action Ring", detail: "Press Control-Option-Space for buttons around your pointer. Pick them in Shortcuts.")
-                WhatsNewRow(symbol: "text.cursor", colour: .blue, title: "Actions for selected text", detail: "Select text and press Control-Option-C to search, translate, define or change its case.")
-                WhatsNewRow(symbol: "cloud.sun.fill", colour: .orange, title: "Weather tab", detail: "The next few hours and days. Set your town in Today & Weather.")
-                WhatsNewRow(symbol: "slider.horizontal.3", colour: .pink, title: "Volume for every app", detail: "In the Music tab's sound panel, up to 150%.")
-                WhatsNewRow(symbol: "phone.fill", colour: .green, title: "Call timer", detail: "How long you've been on a call, beside the camera.")
-            } header: {
-                SectionTitle("Version 1.0")
-            }
-            Section(header: SectionTitle("Battery saver")) {
+            Section(header: SectionTitle("Battery and sleep")) {
                 Toggle(isOn: Binding(get: { saverAuto }, set: { saverAuto = $0; Saver.check() })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Battery saver")
-                        Text("In Low Power Mode or below 20% on battery: pauses the glow, live waveform, pet and confetti." + (m.saving ? " On right now." : ""))
+                        Text("In Low Power Mode or below 20% on battery: pauses live audio capture, pet and confetti. Album colours and animated bars stay visible." + (m.saving ? " On right now." : ""))
                             .font(.caption).foregroundColor(.secondary)
                     }
                 }
@@ -247,6 +284,7 @@ struct GeneralPage2: View {
 struct PopupsPage: View {
     @ObservedObject var m: Model
     @AppStorage("popupStyle") var style = "small"
+    @AppStorage("popup.corner") var popupCornerSetting = 10.0
     @AppStorage("popup.mac") var mac = false
     @AppStorage("popup.anim") var anim = false
     @AppStorage("popup.battLevel") var battLevel = false
@@ -270,6 +308,12 @@ struct PopupsPage: View {
                 FeatureToggle("colourPopups", "Coloured icons", "Green for charging, red for low battery and mic muted, blue for Focus")
                 SettingToggle("look.glassPopups", "Glass on Medium and Large pop-ups", "When your theme's background is glass")
                 PopupGlassSlider()
+                HStack(spacing: 10) {
+                    Text("Pop-up corner roundness")
+                    Slider(value: $popupCornerSetting, in: 0...28, step: 1)
+                    Text("\(Int(popupCornerSetting))")
+                        .font(.system(.body, design: .monospaced)).foregroundStyle(.secondary).frame(width: 28, alignment: .trailing)
+                }
                 SettingToggle("look.popupWake", "Make the pop-up glass look its best",
                               "Does the same \u{201C}click\u{201D} as the open notch. Skipped if you've just been typing, so it never takes your keystrokes.")
                 HStack {
@@ -290,7 +334,7 @@ struct PopupsPage: View {
                     }
                 }
             } header: {
-                SectionTitle("Look")
+                SectionTitle("Size, shape and glass")
             }
             Section {
                 Picker("Style", selection: $mac) {
@@ -334,7 +378,7 @@ struct PopupsPage: View {
                     Button("Back to MyNotch Style") { setAll(false) }
                 }
             } header: {
-                SectionTitle("Style")
+                SectionTitle("Icon and text style")
             } footer: {
                 Text("Each one works on its own, so you can mix them, like the MyNotch look with Apple's animated icons.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -461,10 +505,23 @@ struct MusicPage2: View {
     @AppStorage("layout.music.like") var likeBtn = true
     @AppStorage("layout.music.playlist") var playlistBtn = true
     @AppStorage("mini.size") var miniSize = "player"
+    @AppStorage("music.preferredPlayer") var preferredPlayer = "auto"
+    @AppStorage("layout.closed.art") var closedArt = true
+    @AppStorage("layout.closed.wave") var closedWave = true
+    @AppStorage("closedWaveAnim") var closedWaveAnim = false
     var body: some View {
         Form {
             Section {
-                FeatureToggle("artColours", "Colours from the album art", "The slider, waveform, buttons and light take the cover's colour")
+                Toggle(isOn: Binding(get: { feature("artColours") }, set: { on in
+                    UserDefaults.standard.set(on, forKey: "feat.artColours")
+                    m.objectWillChange.send()
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Colours from the album art")
+                        Text("The slider, waveform, buttons and light take the cover's colour.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Album cover light")
                     HStack(spacing: 10) {
@@ -476,22 +533,39 @@ struct MusicPage2: View {
                     }
                 }
                 Picker(selection: Binding(get: { feature("liveWave") },
-                                          set: { UserDefaults.standard.set($0, forKey: "feat.liveWave"); m.objectWillChange.send() })) {
-                    Text("Animated").tag(false)
-                    Text("Follows the music").tag(true)
+                                          set: { UserDefaults.standard.set($0, forKey: "feat.liveWave"); Modules.sync(); m.objectWillChange.send() })) {
+                    Text("Animated bars").tag(false)
+                    Text("Follow live audio").tag(true)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Waveform")
-                        Text(feature("liveWave") ? "Moves with the real sound. Needs Screen & System Audio Recording; macOS shows a purple icon while it listens."
-                                                 : "A gentle bounce. No permission needed.")
+                        Text("Waveform style")
+                        Text(feature("liveWave") ? "Follows your Mac's sound. Requires Screen & System Audio Recording permission."
+                                                 : "Animated bars with a gentle bounce. Doesn't need extra permission.")
                             .font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                Toggle(isOn: Binding(get: { !(UserDefaults.standard.object(forKey: "openWaveStatic") as? Bool ?? true) },
+                                     set: { UserDefaults.standard.set(!$0, forKey: "openWaveStatic"); Modules.sync(); m.objectWillChange.send() })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Animate waveform when the notch is open")
+                        Text("Off by default. Turn this on to show the animated bars while the Music tab is open.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle("Album art beside the camera while music plays", isOn: $closedArt)
+                Toggle("Waveform beside the camera while music plays", isOn: $closedWave)
+                Toggle(isOn: $closedWaveAnim) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Animate the closed waveform")
+                        Text("Adds a gentle bounce; live sound following is controlled by the Waveform option above.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Show time left instead of song length", isOn: Binding(
                     get: { UserDefaults.standard.bool(forKey: "showRemaining") },
                     set: { UserDefaults.standard.set($0, forKey: "showRemaining"); m.objectWillChange.send() }))
             } header: {
-                SectionTitle("Look")
+                SectionTitle("Music appearance")
             }
             Section(header: SectionTitle("Buttons in the Music tab")) {
                 Toggle("Shuffle and repeat", isOn: $shuffle)
@@ -499,6 +573,18 @@ struct MusicPage2: View {
                 Toggle("Today's date (opens Calendar)", isOn: $date)
                 Toggle("Like (a heart for Spotify, a star for Apple Music)", isOn: $likeBtn)
                 Toggle("Add to playlist", isOn: $playlistBtn)
+            }
+            Section {
+                Picker("Player to start", selection: $preferredPlayer) {
+                    Text("Automatic (Spotify by default)").tag("auto")
+                    Text("Spotify").tag("Spotify")
+                    Text("Apple Music").tag("Music")
+                }
+            } header: {
+                SectionTitle("Playback")
+            } footer: {
+                Text("When a player is already open, MyNotch always controls that player. With Apple Music selected, Play starts Recently Played when nothing is selected.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 FeatureToggle("lyrics", "Lyrics", "The current line under the song (from LRCLIB)")
@@ -762,10 +848,18 @@ struct ShelfPage: View {
                     Text("Bigger grid").tag(true)
                 }
                 FeatureToggle("screenshots", "New screenshots land on the shelf", "Press Cmd-Shift-4 and take one")
+                HStack {
+                    Label("Screenshot folder", systemImage: "folder")
+                    Spacer()
+                    Text((screenshotFolder() as NSString).abbreviatingWithTildeInPath)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             } header: {
                 SectionTitle("Shelf")
             } footer: {
-                Text("Drop files on the notch to park them. Right-click one to rename, pin, zip, shrink or convert it.").font(.caption).foregroundStyle(.secondary)
+                Text("Screenshots follow the location set in macOS. If none is set, Desktop is used. Drop files on the notch to park them. Right-click one to rename, pin, zip, shrink or convert it.").font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Put new files on the shelf", isOn: Binding(get: { watchOn }, set: { watchOn = $0; FolderWatch.shared.restart() }))

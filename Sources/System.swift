@@ -62,6 +62,35 @@ func micRunning() -> Bool {
     return run != 0
 }
 
+// Call detection is event-driven: microphone state changes wake the app up
+// immediately instead of making the call timer poll every few seconds.
+private var micWatchDevice: AudioDeviceID = 0
+private var micWatchSystemInstalled = false
+
+func startMicUsageWatcher() {
+    if !micWatchSystemInstalled {
+        micWatchSystemInstalled = true
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                           mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, DispatchQueue.main) { _, _ in
+            installMicDeviceWatcher()
+            if model.islandOn && feature("callTimer") { checkCall() }
+        }
+    }
+    installMicDeviceWatcher()
+}
+
+private func installMicDeviceWatcher() {
+    let dev = defaultDevice(true)
+    guard dev != 0, dev != micWatchDevice else { return }
+    micWatchDevice = dev
+    var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                                       mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+    AudioObjectAddPropertyListenerBlock(dev, &a, DispatchQueue.main) { _, _ in
+        if model.islandOn && feature("callTimer") { checkCall() }
+    }
+}
+
 func cameraRunning() -> Bool {
     var addr = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
                                          mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),

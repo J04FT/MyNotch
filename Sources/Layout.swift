@@ -109,10 +109,20 @@ final class LayoutStore: ObservableObject {
             DispatchQueue.main.async { self?.objectWillChange.send() }
         }
     }
-    var left: [TabConf] { return tabs.filter { $0.shown && !$0.right } }
-    var right: [TabConf] { return tabs.filter { $0.shown && $0.right } }
-    var visible: [String] { return tabs.filter { $0.shown }.map { $0.id } }
-    var shownTools: [String] { return tools.filter { $0.shown }.map { $0.id } }
+    private var simpleTabs: [TabConf] { [TabConf(id: "music"), TabConf(id: "shelf", right: true)] }
+    var left: [TabConf] {
+        let source = UserDefaults.standard.bool(forKey: "simpleMode") ? simpleTabs : tabs
+        return source.filter { $0.shown && !$0.right }
+    }
+    var right: [TabConf] {
+        let source = UserDefaults.standard.bool(forKey: "simpleMode") ? simpleTabs : tabs
+        return source.filter { $0.shown && $0.right }
+    }
+    var visible: [String] { (left + right).map { $0.id } }
+    var shownTools: [String] {
+        if UserDefaults.standard.bool(forKey: "simpleMode") { return [] }
+        return tools.filter { $0.shown }.map { $0.id }
+    }
 
     // Which tab to show as the notch opens
     func prepareOpen(_ m: Model) {
@@ -153,8 +163,6 @@ struct LayoutPage: View {
     @AppStorage("layout.music.shuffle") var shuffle = true
     @AppStorage("layout.music.sound") var sound = true
     @AppStorage("layout.music.date") var date = true
-    @AppStorage("layout.closed.art") var closedArt = true
-    @AppStorage("layout.closed.wave") var closedWave = true
     @AppStorage("layout.tools.timer") var toolsTimer = true
     @AppStorage("layout.tools.launch") var toolsLaunch = true
     @AppStorage("open.mode") var openMode = "hover"
@@ -229,20 +237,31 @@ struct LayoutPage: View {
                 } footer: {
                     Text("A short wait stops it opening when you're just reaching for the menu bar.").font(.caption).foregroundStyle(.secondary)
                 }
-                Section(header: SectionTitle("Beside the camera (closed notch)")) {
-                    Toggle("Album art while music plays", isOn: $closedArt)
-                    Toggle("Waveform while music plays", isOn: $closedWave)
+                Section(header: SectionTitle("Beside the camera")) {
                     SizeSlider(title: "Gap by the camera", key: "camGap", range: 2...20, def: 6, low: "Close", high: "Far")
                     SizeSlider(title: "Room on the outside", key: "outGap", range: 2...30, def: 10, low: "Tight", high: "Roomy")
-                    Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: "closedWaveAnim") },
-                                         set: { UserDefaults.standard.set($0, forKey: "closedWaveAnim"); m.objectWillChange.send() })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Make the waveform move")
-                            Text("The bars bounce (or follow the music, in Music). Uses a tiny bit more battery.").font(.caption).foregroundColor(.secondary)
-                        }
-                    }
                 }
                 Section(header: SectionTitle("Other screens")) {
+                    Picker("Island style", selection: Binding(get: { UserDefaults.standard.string(forKey: "notch.style") ?? "notch" }, set: { v in UserDefaults.standard.set(v, forKey: "notch.style"); island.setup() })) {
+                        Text("Notch").tag("notch")
+                        Text("Pill / Dynamic Island").tag("pill")
+                    }
+                    Picker("Display", selection: Binding(get: { UserDefaults.standard.string(forKey: "display.target") ?? "automatic" }, set: { v in UserDefaults.standard.set(v, forKey: "display.target"); island.setup() })) {
+                        Text("Automatic").tag("automatic")
+                        Text("Built-in Mac display").tag("builtIn")
+                        Text("External display").tag("external")
+                    }
+                    if (UserDefaults.standard.string(forKey: "notch.style") ?? "notch") == "pill" {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Experimental pill alignment").font(.headline)
+                            HStack { Text("Width"); Slider(value: Binding(get: { Double(pillSetting("width", 180)) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("width")); island.refreshPill() }), in: 140...360); Text("140–360") }
+                            HStack { Text("Height"); Slider(value: Binding(get: { Double(pillSetting("height", 34)) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("height")); island.refreshPill() }), in: 24...80); Text("24–80") }
+                            HStack { Text("Horizontal"); Slider(value: Binding(get: { UserDefaults.standard.double(forKey: island.pillSettingKey("offset.x")) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("offset.x")); island.reposition() }), in: -40...40); Text("±40") }
+                            HStack { Text("Vertical"); Slider(value: Binding(get: { UserDefaults.standard.double(forKey: island.pillSettingKey("offset.y")) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("offset.y")); island.reposition() }), in: -20...20); Text("±20") }
+                            Button("Reset this display") { for key in ["width", "height", "offset.x", "offset.y"] { UserDefaults.standard.removeObject(forKey: island.pillSettingKey(key)) }; island.refreshPill() }
+                            Text("Fine-tune the pill on unusual displays. These settings apply only to Pill mode.").font(.caption).foregroundColor(.secondary)
+                        }
+                    }
                     FeatureToggle("externalNotch", "Draw a notch on screens without one", "When the screen with the menu bar has no notch (like an external monitor)")
                     SizeSlider(title: "Drawn notch width", key: "fake", range: 140...260, def: 180, low: "Narrow", high: "Wide")
                     FeatureToggle("hideFullscreen", "Hide in full screen", "Videos and games get the whole screen")

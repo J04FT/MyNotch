@@ -146,7 +146,19 @@ final class AppleArt: ObservableObject {
         if id == 8219 { id = 8217 }          // AirPods 4 with noise cancelling looks like AirPods 4
         if id == 8248 { return nil }         // this one has a grey box behind it
         let path = base + "/Banner-PID-\(id)-mov/Banner-PID-\(id)-Loop.mov"
-        return FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil
+        if FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+        // macOS sometimes puts the same animation in a variant folder, for example
+        // Banner-PID-8217-Case-mov. Keep this lookup tolerant across macOS releases.
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: base) else { return nil }
+        let prefix = "Banner-PID-\(id)"
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix("-mov") {
+            let folder = base + "/" + name
+            guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder) else { continue }
+            if let file = files.first(where: { $0.hasSuffix("Loop.mov") }) {
+                return URL(fileURLWithPath: folder + "/" + file)
+            }
+        }
+        return nil
     }
 
     func load(_ product: Int) {
@@ -229,7 +241,7 @@ struct ApplePicture: View {
             } else if art.failed.contains(product) {
                 Image(systemName: "airpodspro").font(.system(size: size * 0.6, weight: .semibold)).foregroundColor(.white)
             } else {
-                Color.clear
+                Image(systemName: "airpodspro").font(.system(size: size * 0.6, weight: .semibold)).foregroundColor(.white.opacity(0.55))
             }
         }
         .frame(width: size, height: size)
@@ -295,6 +307,7 @@ final class IconsWindow {
 
 struct IconsView: View {
     @ObservedObject var store = IconStore.shared
+    @ObservedObject var art = AppleArt.shared
     var body: some View {
         VStack(spacing: 0) {
             Text("Pick a picture for each pop-up. You can mix them. Apple 3D is only for AirPods and Beats.")
@@ -333,7 +346,7 @@ struct IconsView: View {
             tile(k, "emoji", "Apple emoji", on: true) {
                 if let img = PopupIcons.emoji(k.id) { Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(width: 30, height: 30) }
             }
-            tile(k, "apple", "Apple 3D", on: k.id == "headphones" && AppleArt.movie(sampleProduct()) != nil) {
+            tile(k, "apple", "Apple 3D", on: k.id == "headphones") {
                 if k.id == "headphones" { ApplePicture(product: sampleProduct(), size: 34) }
                 else { Text("-").foregroundColor(.gray) }
             }
@@ -369,10 +382,11 @@ struct IconsView: View {
         .help(value == "own" ? "Click again to choose a different picture" : "")
     }
 
-    // the last headphones you connected, or AirPods Pro 2
+    // the last headphones you connected, or AirPods 4
     func sampleProduct() -> Int {
         let last = UserDefaults.standard.integer(forKey: "icons.lastProduct")
-        return AppleArt.movie(last) != nil ? last : 8212
+        if AppleArt.movie(last) != nil { return last }
+        return [8230, 8231, 8217, 8212].first(where: { AppleArt.movie($0) != nil }) ?? 8217
     }
 
     func example(_ k: IconKind) {

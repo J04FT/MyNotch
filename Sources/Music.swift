@@ -91,6 +91,31 @@ enum Music {
         let out = script(["tell application \"Music\"", "try", "duplicate current track to playlist \"\(safe)\"", "return \"ok\"", "on error", "return \"fail\"", "end try", "end tell"])
         return out == "ok"
     }
+
+    static func removeFromMusicPlaylist(_ name: String) -> Bool {
+        if !isRunning("Music") { return false }
+        let safe = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let out = script(["tell application \"Music\"", "try", "set tid to database ID of current track", "delete (every track of playlist \"\(safe)\" whose database ID is tid)", "return \"ok\"", "on error", "return \"fail\"", "end try", "end tell"])
+        return out == "ok"
+    }
+
+    static func playlistsContainingCurrentTrack(_ names: [String]) -> Set<String> {
+        guard !names.isEmpty else { return [] }
+        let result = script([
+            "tell application \"Music\"",
+            "set tid to database ID of current track",
+            "set hits to {}",
+            "repeat with p in (every user playlist whose smart is false)",
+            "try",
+            "if (exists (some track of p whose database ID is tid)) then set end of hits to (name of p)",
+            "end try",
+            "end repeat",
+            "set AppleScript's text item delimiters to linefeed",
+            "return hits as text",
+            "end tell"
+        ])
+        return Set(result.split(separator: "\n").map(String.init)).intersection(names)
+    }
     // Spotify: the song's address (spotify:track:...), which the web API needs for Liked Songs
     static func spotifyURI() -> String {
         if !isRunning("Spotify") { return "" }
@@ -120,9 +145,35 @@ enum Music {
             app = ["Spotify", "Music"].first(where: isRunning) ?? ""
         }
         if app.isEmpty {
-            let hasSpotify = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ids["Spotify"]!) != nil
-            app = hasSpotify ? "Spotify" : "Music"
+            let preference = UserDefaults.standard.string(forKey: "music.preferredPlayer") ?? "auto"
+            if preference == "Spotify" || preference == "Music" {
+                app = preference
+            } else {
+                let hasSpotify = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ids["Spotify"]!) != nil
+                app = hasSpotify ? "Spotify" : "Music"
+            }
         }
-        DispatchQueue.global().async { _ = script(["tell application \"\(app)\" to \(command)"]) }
+        DispatchQueue.global().async {
+            if app == "Music" && command == "play" {
+                // Music's bare `play` command is a no-op when no current track
+                // is selected. Start Recently Played, with a library fallback.
+                _ = script([
+                    "tell application \"Music\"",
+                    "if exists playlist \"Recently Played\" then",
+                    "set recentPlaylist to playlist \"Recently Played\"",
+                    "if (count of tracks of recentPlaylist) > 0 then",
+                    "play track 1 of recentPlaylist",
+                    "else if (count of tracks of library playlist 1) > 0 then",
+                    "play track 1 of library playlist 1",
+                    "end if",
+                    "else if (count of tracks of library playlist 1) > 0 then",
+                    "play track 1 of library playlist 1",
+                    "end if",
+                    "end tell"
+                ])
+            } else {
+                _ = script(["tell application \"\(app)\" to \(command)"])
+            }
+        }
     }
 }

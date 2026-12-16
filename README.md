@@ -2,6 +2,8 @@
 
 [![Join the Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/DHzJ6eA7z5)
 
+[![Featured on notch.macmenubar.com](Assets/featured-on-notch-mac-menu-bar.png)](https://notch.macmenubar.com)
+
 Turns the notch on your MacBook into a small control island. It stays the size of the real notch until something happens, or you point at it.
 
 ![MyNotch in action](demo.gif)
@@ -9,6 +11,20 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 ☕ **Enjoying MyNotch? It's free, and you can [support it on Ko-fi](https://ko-fi.com/j04ft).**
 
 💬 **[Join the MyNotch Discord](https://discord.gg/DHzJ6eA7z5)** to suggest features and vote on what's next, get help if something doesn't work, and see new features before they're released.
+
+## Recent additions
+
+- **Reduced background activity:** an optional setting that slows nonessential checks to lower CPU usage, while keeping the original faster behaviour available by default
+- **Simple Mode:** a minimalist view showing only Music and Shelf, while preserving your themes, layout and other customisation
+- **Preferred music player:** choose Spotify or Apple Music, or leave it automatic (Spotify by default); Apple Music can start Recently Played when nothing is selected
+- **Smarter Shelf:** screenshots follow the folder configured in macOS, defaulting to Desktop, and watched folders use event-driven updates
+- **More Notch Pets:** choose from Blob, Cat, Ghost, Robot, Fox, Owl, Turtle, Koala, Raccoon or Dino with previews before selecting one
+- **Pill / Dynamic Island mode:** choose Notch or Pill mode, target the built-in or an external display, and tune each display's pill width, height and position
+- **Pill alignment preview:** turn the closed shape white temporarily for precise display alignment, with a reset option for each display
+- **Playlist membership:** Spotify and Apple Music show an accent-colour tick beside playlists that already contain the current song, updating immediately after adding
+- **Detailed in-app guide:** learn about setup, displays, music, shelf, permissions and performance from Welcome or Settings > General
+- **Meeting countdown and Join:** see the next supported video meeting beside the camera with a live countdown and one-click Join button
+- **Custom pop-up icons:** use flat symbols, Fluent Emoji, Apple emoji, Apple 3D AirPods art or your own pictures where supported
 
 ## See more
 
@@ -26,6 +42,7 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 - Album art, title and artist, with a slide animation when the song changes
 - The slider, buttons and a soft glow take the colour of the album cover
 - A slider you can drag, play/pause and skip buttons, shuffle and repeat
+- Choose which player starts when nothing is playing; Apple Music starts Recently Played when needed
 - A like button (a heart for Spotify's Liked Songs, a star for Apple Music favourites) and an add-to-playlist button
 - Lyrics: the current line under the song name (from LRCLIB)
 - Sound panel: your Mac's volume, a volume slider for every app playing sound (up to 150%), and which speakers or headphones to play through
@@ -52,7 +69,7 @@ Turns the notch on your MacBook into a small control island. It stays the size o
 **Shelf and clipboard**
 - Drop files on the notch and drag them back out later, as a list or a grid, with Finder-style previews
 - Zip, unzip, shrink pictures and PDFs, convert to JPEG or PNG, rename, pin, AirDrop or share
-- New screenshots, and new files in a folder you choose, land on the shelf by themselves
+- New screenshots land on the shelf from your macOS screenshot folder (Desktop by default), and new files in a folder you choose land on the shelf by themselves
 - Clipboard history (your last 8 copies), sorted into links, colours and pictures, and pin the ones you reuse
 
 **Keyboard shortcuts (work in any app)**
@@ -81,7 +98,8 @@ Click any shortcut in **Settings > Shortcuts** to change its keys, or switch it 
 - Any font for the notch, including Apple's own (SF Pro)
 - Gestures: swipe on the notch to skip songs or change the volume, and choose what each swipe does
 - App icons to unlock, and sounds and animations to switch on or off
-- Notch Pet: a little creature (blob, cat, ghost or robot) that dances to your music, confetti when a timer ends, and Bubble Pop, a game in the notch
+- Notch Pet: choose from several pets with live previews; they dance to your music, while confetti celebrates timers and Bubble Pop gives you a game in the notch
+- Simple Mode for a minimalist Music-and-Shelf layout, plus optional reduced background activity for lower CPU use
 - A welcome tour the first time you open it
 
 **Lock screen (experimental)**

@@ -85,6 +85,12 @@ func popupDropShowing() -> Bool {
 }
 
 func tabsAtBottom() -> Bool { return UserDefaults.standard.string(forKey: "layout.tabBar") == "bottom" }
+func notchStyle() -> String { UserDefaults.standard.string(forKey: "notch.style") ?? "notch" }
+func popupCorner() -> CGFloat { CGFloat(UserDefaults.standard.object(forKey: "popup.corner") as? Double ?? 10) }
+func pillSetting(_ name: String, _ fallback: Double) -> CGFloat {
+    let id = island.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+    return CGFloat(UserDefaults.standard.object(forKey: "pill.\(id).\(name)") as? Double ?? fallback)
+}
 
 // How much smaller the closed notch is when there's nothing on it (no music, timer, call, pop-up...). Its curved
 // top corners then end right at the camera's edge, so none of the island pokes out beside the real notch.
@@ -94,6 +100,10 @@ let restInsetH: CGFloat = 2
 func islandSize(_ m: Model, _ notchW: CGFloat, _ notchH: CGFloat) -> CGSize {
     let playing = m.np.state == "playing"
     var w = notchW - 24, h = notchH      // idle: exactly the real notch (notchW includes a safety gap)
+    if notchStyle() == "pill" && !m.islandHover {
+        w = pillSetting("width", 180)
+        h = pillSetting("height", 34)
+    }
     if playing || m.timerEnd != nil || m.callStart != nil || petOn() || !m.focusMode.isEmpty || m.micOn || m.micMuted || m.camOn || m.dlActive || Meetings.shared.next != nil { w = notchW - 12 + 2 * islandSide(m) }   // hug the camera: 6pt gap, not 12
     // pop-ups stay in the thin strip beside the camera: the notch only gets wider, not taller
     let style = UserDefaults.standard.string(forKey: "popupStyle") ?? "small"
@@ -166,8 +176,10 @@ struct IslandView: View {
     @AppStorage("size.open") var openSize = 150.0
     @AppStorage("size.popup") var popupSize = 1.0
     @AppStorage("popupStyle") var popupStyle = "small"         // small, medium, large
+    @AppStorage("feat.artColours") var albumColours = true
     @AppStorage("closedWaveAnim") var closedWave = false   // bounce the bars on the closed notch too
     @AppStorage("feat.liveWave") var liveMode = false      // bars follow the real music
+    @AppStorage("openWaveStatic") var openWaveStatic = true // keep the open-notch bars still by default
     @AppStorage("size.camGap") var camGapSetting = 6.0       // redraw when the spacing sliders move
     @AppStorage("size.outGap") var outGapSetting = 10.0
     @AppStorage("debug.white") var testWhite = false
@@ -208,7 +220,7 @@ struct IslandView: View {
     // It fades in from the top so there's no edge under the tabs.
     var coverLight: some View {
         GeometryReader { g in
-            if m.islandHover, !m.saving, m.islandTab == "music", feature("artColours"), m.glow > 0.01, !m.np.title.isEmpty, let img = m.cardArt {
+            if m.islandHover, m.islandTab == "music", feature("artColours"), m.glow > 0.01, !m.np.title.isEmpty, let img = m.cardArt {
                 // where the cover sits: ears 8 + card padding 18 + half the 56px cover; below the tabs (and volume bar if shown)
                 let cy: CGFloat = notchH + (m.volShow && m.toastText.isEmpty ? 34 : 0) + (meetings.next != nil ? 46 : 0) + 4 + 28
                 AlbumLight(img: img, tint: m.tint, glow: m.glow, centre: CGPoint(x: 8 + 18 + 28, y: cy), size: g.size,
@@ -307,7 +319,7 @@ struct IslandView: View {
                         }
                     } else if toastC && !drop {
                         HStack(spacing: 8) {
-                            Text(m.toastText).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.tail)
+                            Text(toastTitle(m)).font(pfont(13, .semibold)).foregroundColor(.white).lineLimit(1).truncationMode(.tail)
                             if !m.toastDetail.isEmpty {
                                 Text(m.toastDetail).font(pfont(12)).foregroundColor(popupDetailColour()).lineLimit(1).truncationMode(.tail)
                             }
@@ -335,7 +347,7 @@ struct IslandView: View {
                     } else if petOn() && !m.islandHover {
                         PetView(m: m, size: 13)       // dances while music plays, so it takes the waveform's place
                     } else if playing && !m.islandHover && layoutOn("closed.wave") {
-                        Waveform(hex: m.tintHex, live: closedWave && !m.saving && !m.paused, follow: liveMode && !m.saving && !m.paused).frame(width: 22, height: 16)
+                        Waveform(hex: m.tintHex, live: closedWave && !m.paused, follow: liveMode && !m.saving && !m.paused).frame(width: 22, height: 16)
                             .id("\(closedWave)-\(liveMode)-\(m.saving)")      // rebuild the bars when the setting changes
                     }
                 }
@@ -460,7 +472,12 @@ struct IslandView: View {
                                 if !m.focusMode.isEmpty {
                                     Image(systemName: focusIcon(m.focusMode)).font(.system(size: 12, weight: .bold)).foregroundColor(amber)
                                 }
-                                if playing { Waveform(hex: m.tintHex, follow: liveMode && !m.saving).frame(width: 22, height: 16).id("\(liveMode)-\(m.saving)") }
+                                if playing {
+                                    Waveform(hex: m.tintHex, live: !openWaveStatic,
+                                             follow: liveMode && !openWaveStatic && !m.saving)
+                                        .frame(width: 22, height: 16)
+                                        .id("\(playing)-\(openWaveStatic)-\(liveMode)-\(m.saving)")
+                                }
                             }
                         }
                         .padding(.horizontal, 18)
@@ -584,14 +601,14 @@ struct IslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Group { if testWhite && !m.islandHover { Color.white } })   // Settings > Layout > Test
         .background(coverLight)       // sits between the content and the black
-        .background(IslandFill(open: m.islandHover || (drop && glassPopups()), notchH: notchH, corner: m.islandHover ? CGFloat(theme.active.corner) : 10))   // the theme's background
+        .background(IslandFill(open: m.islandHover || (drop && glassPopups()), notchH: notchH, corner: m.islandHover ? CGFloat(theme.active.corner) : ((!m.toastText.isEmpty || m.volShow) ? popupCorner() : 10)))   // the theme's background
         .overlay(Group { if let start = m.party, !m.islandHover { NotchConfetti(start: start, top: notchH) } })
         .overlay(alignment: .top) {
             if m.prompterOn && !m.islandHover && m.party == nil {
                 PrompterStrip(height: 58).padding(.top, notchH + 2).padding(.horizontal, 30)
             }
         }
-        .clipShape(IslandShape(bottom: m.islandHover ? CGFloat(theme.active.corner) : 10))
+        .clipShape(IslandShape(bottom: m.islandHover ? CGFloat(theme.active.corner) : ((!m.toastText.isEmpty || m.volShow) ? popupCorner() : 10)))
         .overlay(IslandEdge(open: m.islandHover, corner: m.islandHover ? CGFloat(theme.active.corner) : 10))   // the theme's edge
         .animation(.easeOut(duration: 0.5), value: m.artHex)
         .animation(contentAnimation(), value: m.toastText)

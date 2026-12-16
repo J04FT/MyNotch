@@ -27,6 +27,7 @@ func pfont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
 
 // the second line (the detail): Apple uses a soft white, MyNotch its grey
 func popupDetailColour() -> Color { return macPopups() ? Color.white.opacity(0.6) : dim }
+func toastTitle(_ m: Model) -> String { m.toastCount > 1 ? "\(m.toastText) ×\(m.toastCount)" : m.toastText }
 // the fill of the volume and brightness bar: white like Control Center, or your accent colour
 func popupBarColour() -> Color { return macPopups() ? Color.white : amber }
 
