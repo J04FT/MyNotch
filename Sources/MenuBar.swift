@@ -18,6 +18,9 @@ final class MenuBarHider: NSObject {
     var hoverTimer: Timer? = nil
     var pushFailed = false          // pushing off the screen didn't work on this Mac, so don't keep trying
     var watching = false
+    var screenTimer: Timer? = nil   // notices when you move to another screen
+    var lastScreen = NSRect.zero    // the screen the divider was last sized for
+    var arrowGap: CGFloat = 0       // arrow's left edge to the right edge of the menu bar (the same on every screen)
 
     var enabled: Bool { return UserDefaults.standard.bool(forKey: "mbar.hide") }
 
@@ -40,6 +43,11 @@ final class MenuBarHider: NSObject {
             NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.applyLook() }
         }
         collapse()
+        screenTimer?.invalidate()
+        screenTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self = self, self.collapsed, let s = self.pointerScreen(), s.frame != self.lastScreen else { return }
+            self.collapse()
+        }
         // right at launch the arrow hasn't been placed yet, so measure again once it has
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             if let self = self, self.collapsed { self.collapse() }
@@ -95,6 +103,8 @@ final class MenuBarHider: NSObject {
         if let d = divider { NSStatusBar.system.removeStatusItem(d) }
         hoverTimer?.invalidate()
         hoverTimer = nil
+        screenTimer?.invalidate()
+        screenTimer = nil
         arrow = nil
         divider = nil
     }
@@ -124,6 +134,8 @@ final class MenuBarHider: NSObject {
         // On a Mac with a notch, newer macOS just drops a divider that's too wide to fit (and nothing hides),
         // so there it's made exactly wide enough to reach the notch: the icons on its left then have no room
         // and macOS hides them, the same way the notch hides icons when the menu bar is full.
+        lastScreen = pointerScreen()?.frame ?? .zero
+        let gap = measureArrowGap()
         let room = roomToNotch()
         // On a notch screen macOS lays the menu bar out from the notch rightwards, so a divider long enough
         // to reach off the left edge pushes the arrow off the right instead and your icons come back.
@@ -131,7 +143,7 @@ final class MenuBarHider: NSObject {
         let push = room <= 40
         // "push" (like Ice): reach right off the left of the screen, so the icons go off-screen instead of
         // into macOS's « overflow. Not 10,000 wide: macOS caps very wide items and then drops them.
-        let toLeftEdge = (arrow?.button?.window?.frame.minX ?? 0) - (arrow?.button?.window?.screen?.frame.minX ?? 0) + 60
+        let toLeftEdge = lastScreen.width - gap + 60
         d.length = push ? (toLeftEdge > 100 ? toLeftEdge : 10_000) : room
         mbarLog("collapse: push \(push), room to notch \(Int(room)), length \(Int(d.length))")
         // check it worked; if the divider got dropped, fall back to the other way
@@ -153,13 +165,26 @@ final class MenuBarHider: NSObject {
         }
     }
 
+    // the screen you're using (the pointer is on it)
+    func pointerScreen() -> NSScreen? {
+        return NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+    }
+
+    // How far the arrow sits from the right-hand end of its menu bar. macOS lines icons up from the right,
+    // so this is the same on every screen, which lets us size the divider for whichever screen you're on.
+    func measureArrowGap() -> CGFloat {
+        if let w = arrow?.button?.window, let s = w.screen {
+            let gap = s.frame.maxX - w.frame.minX
+            if gap > 0 && gap < s.frame.width / 2 { arrowGap = gap }    // ignore it if the arrow has been pushed away
+        }
+        return arrowGap
+    }
+
     // the space between the notch and the arrow, which the divider fills to hide everything on its left
     func roomToNotch() -> CGFloat {
-        guard let aw = arrow?.button?.window else { return 0 }
-        let sc = aw.screen ?? NSScreen.main
-        guard let s = sc, s.safeAreaInsets.top > 0, let right = s.auxiliaryTopRightArea else { return 0 }   // no notch on this screen
-        // the arrow's left edge, minus the start of the area right of the notch (a small gap so the divider fits)
-        return aw.frame.minX - right.minX - 6
+        let gap = measureArrowGap()
+        guard gap > 0, let s = pointerScreen(), s.safeAreaInsets.top > 0, let right = s.auxiliaryTopRightArea else { return 0 }   // no notch on this screen
+        return right.width - gap - 6
     }
 }
 

@@ -242,29 +242,21 @@ struct LayoutPage: View {
                     SizeSlider(title: "Room on the outside", key: "outGap", range: 2...30, def: 10, low: "Tight", high: "Roomy")
                 }
                 Section(header: SectionTitle("Other screens")) {
-                    Picker("Island style", selection: Binding(get: { UserDefaults.standard.string(forKey: "notch.style") ?? "notch" }, set: { v in UserDefaults.standard.set(v, forKey: "notch.style"); island.setup() })) {
-                        Text("Notch").tag("notch")
-                        Text("Pill / Dynamic Island").tag("pill")
+                    Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: "notch.allScreens") },
+                                         set: { UserDefaults.standard.set($0, forKey: "notch.allScreens"); island.setup(); m.objectWillChange.send() })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Show on every screen")
+                            Text("A separate notch or pill on each display, each opening on its own.").font(.caption).foregroundColor(.secondary)
+                        }
                     }
                     Picker("Display", selection: Binding(get: { UserDefaults.standard.string(forKey: "display.target") ?? "automatic" }, set: { v in UserDefaults.standard.set(v, forKey: "display.target"); island.setup() })) {
                         Text("Automatic").tag("automatic")
                         Text("Built-in Mac display").tag("builtIn")
                         Text("External display").tag("external")
                     }
-                    if (UserDefaults.standard.string(forKey: "notch.style") ?? "notch") == "pill" {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Experimental pill alignment").font(.headline)
-                            HStack { Text("Width"); Slider(value: Binding(get: { Double(pillSetting("width", 180)) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("width")); island.refreshPill() }), in: 140...360); Text("140–360") }
-                            HStack { Text("Height"); Slider(value: Binding(get: { Double(pillSetting("height", 34)) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("height")); island.refreshPill() }), in: 24...80); Text("24–80") }
-                            HStack { Text("Horizontal"); Slider(value: Binding(get: { UserDefaults.standard.double(forKey: island.pillSettingKey("offset.x")) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("offset.x")); island.reposition() }), in: -40...40); Text("±40") }
-                            HStack { Text("Vertical"); Slider(value: Binding(get: { UserDefaults.standard.double(forKey: island.pillSettingKey("offset.y")) }, set: { UserDefaults.standard.set($0, forKey: island.pillSettingKey("offset.y")); island.reposition() }), in: -20...20); Text("±20") }
-                            Button("Reset this display") { for key in ["width", "height", "offset.x", "offset.y"] { UserDefaults.standard.removeObject(forKey: island.pillSettingKey(key)) }; island.refreshPill() }
-                            Text("Fine-tune the pill on unusual displays. These settings apply only to Pill mode.").font(.caption).foregroundColor(.secondary)
-                        }
-                    }
                     FeatureToggle("externalNotch", "Draw a notch on screens without one", "When the screen with the menu bar has no notch (like an external monitor)")
-                    SizeSlider(title: "Drawn notch width", key: "fake", range: 140...260, def: 180, low: "Narrow", high: "Wide")
                     FeatureToggle("hideFullscreen", "Hide in full screen", "Videos and games get the whole screen")
+                    ScreenStyleRows()
                     Toggle(isOn: Binding(get: { UserDefaults.standard.bool(forKey: "debug.white") },
                                          set: { UserDefaults.standard.set($0, forKey: "debug.white"); m.objectWillChange.send() })) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -337,5 +329,55 @@ struct TabStripPreview: View {
         .padding(.horizontal, first ? 9 : 5)
         .frame(height: 22)
         .background(Capsule().fill(first ? amber.opacity(0.16) : Color.clear))
+    }
+}
+
+// ---- each screen's own style (Settings > Notch Layout > Other screens) ----
+final class ScreenPrefs: ObservableObject {
+    static let shared = ScreenPrefs()
+    func set(_ value: Any?, _ key: String) {
+        objectWillChange.send()
+        if let v = value { UserDefaults.standard.set(v, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        island.refreshPill()
+    }
+}
+
+struct ScreenStyleRows: View {
+    @ObservedObject var prefs = ScreenPrefs.shared
+    var body: some View {
+        ForEach(NSScreen.screens, id: \.self) { sc in row(sc) }
+    }
+
+    func slider(_ title: String, _ key: String, _ range: ClosedRange<Double>, _ value: Double) -> some View {
+        HStack {
+            Text(title).frame(width: 90, alignment: .leading)
+            Slider(value: Binding(get: { value }, set: { prefs.set($0, key) }), in: range)
+            Text("\(Int(value.rounded()))").font(.system(.body, design: .monospaced)).foregroundColor(.secondary).frame(width: 40, alignment: .trailing)
+        }
+    }
+
+    func row(_ sc: NSScreen) -> some View {
+        let id = screenID(sc)
+        let pill = notchStyle(id) == "pill"
+        let key = { (name: String) in island.pillSettingKey(name, id) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Picker(sc.localizedName, selection: Binding(get: { notchStyle(id) }, set: { prefs.set($0, "notch.style.\(id)") })) {
+                Text("Notch").tag("notch")
+                Text("Pill / Dynamic Island").tag("pill")
+            }
+            if sc.safeAreaInsets.top == 0 && !pill {
+                slider("Width", "size.fake.\(id)", 140...260, Double(fakeNotchWidth(id)))
+            }
+            if pill {
+                slider("Width", key("width"), 140...360, Double(pillSetting("width", 180, id)))
+                slider("Height", key("height"), 24...80, Double(pillSetting("height", 34, id)))
+                slider("Sideways", key("offset.x"), -40...40, UserDefaults.standard.double(forKey: key("offset.x")))
+                slider("Up / down", key("offset.y"), -20...20, UserDefaults.standard.double(forKey: key("offset.y")))
+                Button("Reset this pill") {
+                    for name in ["width", "height", "offset.x"] { UserDefaults.standard.removeObject(forKey: key(name)) }
+                    prefs.set(nil, key("offset.y"))
+                }
+            }
+        }
     }
 }

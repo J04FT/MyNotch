@@ -229,7 +229,7 @@ struct GeneralPage2: View {
             } header: {
                 Button { withAnimation(.easeInOut(duration: 0.2)) { f.showReleaseNotes.toggle() } } label: {
                     HStack {
-                        SectionTitle("What's new in version 1.2")
+                        SectionTitle("What's new in version \(appVersion)")
                         Spacer()
                         Image(systemName: f.showReleaseNotes ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)

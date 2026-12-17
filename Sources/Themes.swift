@@ -297,6 +297,8 @@ struct IslandFill: View {
     var theme: Theme? = nil      // a specific theme (theme cards), or the current one
     var preview = false          // in Settings: real glass shows the Settings window, so blur the pretend desktop instead
     let open: Bool
+    var hovering: Bool? = nil    // is this particular notch open? (nil: whatever the app says)
+    var pill: Bool? = nil
     let notchH: CGFloat
     let corner: CGFloat
     @AppStorage("look.glassFade2") var glassFade = false         // the glass fades in as the notch opens
@@ -305,11 +307,11 @@ struct IslandFill: View {
     @AppStorage("look.glassFrom") var glassStart = 0.5       // how far down it stays dark before turning to glass
     var body: some View {
         let t = theme ?? store.active
-        let shape = IslandShape(bottom: corner)
+        let shape = IslandShape(pill: pill, bottom: corner)
         let style = t.body
         let glassOpen = open && isGlassBody(style)
         // a Medium or Large pop-up (never in Settings previews or theme cards, which always show the open notch)
-        let popupMode = open && !model.islandHover && !preview && theme == nil
+        let popupMode = open && !(hovering ?? model.islandHover) && !preview && theme == nil
         ZStack(alignment: .top) {
             if isGlassBody(style) {
                 // Apple's clear Liquid Glass, dark style. It's kept ready all the time, even while the notch is closed

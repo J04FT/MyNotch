@@ -74,6 +74,7 @@ struct Waveform: NSViewRepresentable {
 func earsOn() -> Bool { return UserDefaults.standard.object(forKey: "look.ears") as? Bool ?? true }
 
 struct IslandShape: Shape {
+    var pill: Bool? = nil       // nil: follow the notch in use (previews in Settings)
     var bottom: CGFloat
     var ears = earsOn()
     let ear: CGFloat = 8
@@ -82,7 +83,7 @@ struct IslandShape: Shape {
         set { bottom = newValue }
     }
     func path(in r: CGRect) -> Path {
-        if notchStyle() == "pill" {
+        if pill ?? (notchStyle() == "pill") {
             return RoundedRectangle(cornerRadius: min(r.height / 2, 22), style: .continuous).path(in: r)
         }
         var p = Path()

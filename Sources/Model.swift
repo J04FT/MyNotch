@@ -219,8 +219,10 @@ final class Model: ObservableObject {
     var npStamp = Date()
     @Published var accent = accentHex
     // notch island
+    @Published var openScreen: CGDirectDisplayID = 0      // which screen's notch islandHover is about
     @Published var islandHover = false {
         didSet {
+            if oldValue && !islandHover { logIslandClose() }     // to track down unexpected closing
             if !islandHover { releaseGlassFocus() }               // hand the keyboard back (Island.swift)
             if !islandHover && mirrorOn { mirrorOn = false }     // camera off when the notch closes
             if !islandHover && soundPanel { soundPanel = false }

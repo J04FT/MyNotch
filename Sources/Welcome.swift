@@ -43,7 +43,15 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     func close() { win?.close() }
     func windowWillClose(_ notification: Notification) {
         UserDefaults.standard.set(true, forKey: "welcome.done")
-        if SettingsWindow.shared.win?.isVisible != true { NSApp.setActivationPolicy(.accessory) }
+        DispatchQueue.main.async { updateMyNotchWindowActivationPolicy() }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        updateMyNotchWindowActivationPolicy()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        updateMyNotchWindowActivationPolicy()
     }
 }
 
@@ -54,7 +62,7 @@ final class WelcomeStore: ObservableObject {
     let pages = 5
 }
 
-final class GuideWindow: NSObject {
+final class GuideWindow: NSObject, NSWindowDelegate {
     static let shared = GuideWindow()
     var win: NSWindow?
     func open() {
@@ -63,9 +71,21 @@ final class GuideWindow: NSObject {
             w.title = "MyNotch Guide"
             w.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
             w.setContentSize(NSSize(width: 760, height: 680)); w.minSize = NSSize(width: 620, height: 500)
-            w.isReleasedWhenClosed = false; w.center(); win = w
+            w.isReleasedWhenClosed = false; w.delegate = self; w.center(); win = w
         }
         NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true); win?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        DispatchQueue.main.async { updateMyNotchWindowActivationPolicy() }
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        updateMyNotchWindowActivationPolicy()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        updateMyNotchWindowActivationPolicy()
     }
 }
 

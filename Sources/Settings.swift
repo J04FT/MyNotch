@@ -60,11 +60,11 @@ enum NotchPage: String, CaseIterable, Identifiable {
     case general, appearance, layout, effects, popups, gestures, shortcuts, menubar, music, today, tools, shelf, lock, toys, about
     case themes, features, launch, extras      // old pages, now folded into the others (not shown)
     var id: String { return rawValue }
-    var hidden: Bool { return [.themes, .features, .launch, .extras].contains(self) }
+    var hidden: Bool { return [.themes, .launch, .extras].contains(self) }
 
     var group: String {
         switch self {
-        case .general: return "Start here"
+        case .general, .features: return "Start here"
         case .appearance, .themes, .layout, .effects, .popups: return "How it looks"
         case .gestures, .shortcuts, .menubar: return "How you use it"
         case .music, .today, .tools, .shelf: return "Inside the tabs"
@@ -100,6 +100,7 @@ enum NotchPage: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .general: return "Turn MyNotch on, quick switches, battery saver, permissions and updates."
+        case .features: return "Switch each extra on or off. Settings that depend on an off feature stay out of the way."
         case .layout: return "Which tabs show and where, the notch's size, how it opens, and other screens."
         case .popups: return "The little messages beside the camera: what shows up, their size, colours and glass."
         case .gestures: return "What swiping and scrolling on the notch does. The preview acts it out."
@@ -121,6 +122,7 @@ enum NotchPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: return "gearshape.fill"
+        case .features: return "switch.2"
         case .layout: return "rectangle.3.group.fill"
         case .popups: return "bell.badge.fill"
         case .gestures: return "hand.draw.fill"
@@ -142,6 +144,7 @@ enum NotchPage: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: return .gray
+        case .features: return .mint
         case .layout: return .cyan
         case .popups: return .red
         case .gestures: return .purple
@@ -163,6 +166,7 @@ enum NotchPage: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .general: return "on off show hide login start open hover click delay pull battery low saver low power rest locked sleep screens external monitor full screen drawn notch width permissions accessibility full disk access automation camera calendar screen recording update updates version welcome tour"
+        case .features: return "features on off switch enable disable music today tools shelf stats popups lyrics clipboard screenshots pet tabs"
         case .layout: return "layout tabs order hide show left right side tab bar bottom floating names icons compact regular size width open on cog closed notch album art waveform beside camera gap spacing room outside edge icons hidden under camera white test hover click delay screens external monitor full screen"
         case .popups: return "pop-ups popups notifications mac style apple native animated icons bounce battery level font sf pro small medium large size example colour coloured icons caps lock charging fully charged low battery downloads mic camera focus do not disturb bluetooth airpods brightness keyboard light volume keys call timer song changes rain glass customise icons 3d emoji apple microsoft own picture"
         case .gestures: return "gestures swipe trackpad two fingers scroll wheel mouse volume skip next previous song play pause mute sensitivity"
@@ -227,13 +231,39 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)     // back to living in the menu bar
+        // Wait until AppKit has finished closing the window before checking the other windows.
+        DispatchQueue.main.async { updateMyNotchWindowActivationPolicy() }
     }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        // A minimised Settings window must not keep MyNotch behaving like a foreground app.
+        updateMyNotchWindowActivationPolicy()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        updateMyNotchWindowActivationPolicy()
+    }
+}
+
+// Keep the menu-bar-only app policy whenever all of MyNotch's ordinary windows are
+// closed or minimised. Restore the regular app policy only while one is actually visible.
+func updateMyNotchWindowActivationPolicy() {
+    let windows = [SettingsWindow.shared.win, WelcomeWindow.shared.win, GuideWindow.shared.win]
+    let hasVisibleWindow = windows.compactMap { $0 }.contains { $0.isVisible && !$0.isMiniaturized }
+    NSApp.setActivationPolicy(hasVisibleWindow ? .regular : .accessory)
 }
 
 struct SettingsView: View {
     @ObservedObject var m: Model
     @ObservedObject var f = SettingsForm.shared
+    @ObservedObject var layout = LayoutStore.shared
+    // watched so the sidebar updates as soon as these are switched
+    @AppStorage("pet.on") var petSwitch = false
+    @AppStorage("confetti.timer") var timerConfetti = true
+    @AppStorage("confetti.done") var doneConfetti = true
+    @AppStorage("confetti.game") var gameConfetti = true
+    @AppStorage("feat.lockScreen") var lockSwitch = false
+    @AppStorage("feat.rain") var rainSwitch = true
 
     var body: some View {
         NavigationSplitView {
@@ -279,21 +309,40 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .navigationTitle((f.page ?? .general).title)
         }
+        .onChange(of: layout.visible) { _, _ in
+            if let page = f.page, !pageIsUseful(page) { f.page = .features }
+        }
     }
 
     var shownPages: [NotchPage] {
         let words = f.search.lowercased().split(separator: " ").map(String.init)
-        if words.isEmpty { return NotchPage.allCases.filter { !$0.hidden } }
-        return NotchPage.allCases.filter { !$0.hidden }.filter { p in
+        let available = NotchPage.allCases.filter { !$0.hidden && pageIsUseful($0) }
+        if words.isEmpty { return available }
+        return available.filter { p in
             let text = (p.title + " " + p.subtitle + " " + p.keywords).lowercased()
             return words.allSatisfy { text.contains($0) }
+        }
+    }
+
+    /// Keep pages whose main feature/tab is switched off out of the sidebar.
+    /// The feature cards remain the single place to turn them back on.
+    private func pageIsUseful(_ page: NotchPage) -> Bool {
+        switch page {
+        case .music: return layout.visible.contains("music")
+        case .today: return layout.visible.contains("today") || layout.visible.contains("weather") || (rainSwitch && feature("rain"))   // the town lives here
+        case .tools: return layout.visible.contains("tools")
+        case .shelf: return layout.visible.contains("shelf")
+        case .lock: return lockSwitch && feature("lockScreen")
+        case .toys: return petSwitch || timerConfetti || doneConfetti || gameConfetti
+        default: return true
         }
     }
 
     @ViewBuilder
     var detail: some View {
         switch f.page ?? .general {
-        case .general, .features, .extras: GeneralPage2(m: m)
+        case .general, .extras: GeneralPage2(m: m)
+        case .features: FeaturesPage(m: m)
         case .layout: LayoutPage(m: m)
         case .popups: PopupsPage(m: m)
         case .gestures: GesturesPage()
@@ -1274,10 +1323,14 @@ struct AboutPage: View {
                         Button(action: reportBug) { Label("Report a Bug", systemImage: "ladybug.fill") }
                             .buttonStyle(.bordered)
                             .help("Opens a GitHub issue with your MyNotch and macOS versions filled in")
-                        Button(action: { WelcomeWindow.shared.open() }) { Label("Welcome Tour", systemImage: "hand.wave.fill") }
-                            .buttonStyle(.bordered)
                     }
                     .padding(.top, 4)
+                    HStack(spacing: 10) {
+                        Button(action: { WelcomeWindow.shared.open() }) { Label("Welcome Tour", systemImage: "hand.wave.fill") }
+                            .buttonStyle(.bordered)
+                        Button(action: { GuideWindow.shared.open() }) { Label("Detailed Guide", systemImage: "book.closed.fill") }
+                            .buttonStyle(.bordered)
+                    }
                 }
                 .padding(.top, 18)
                 // everything it does, in two columns

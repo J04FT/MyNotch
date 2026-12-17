@@ -55,7 +55,7 @@ let volumeTap: CGEventTapCallBack = { _, type, event, _ in
         if let t = volTapPort { CGEvent.tapEnable(tap: t, enable: true) }
         return Unmanaged.passUnretained(event)
     }
-    guard model.islandOn, island.win != nil, !island.hiddenFS, type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
+    guard model.islandOn, island.panels.contains(where: { !$0.hiddenFS }), type.rawValue == 14, let ns = NSEvent(cgEvent: event), ns.subtype.rawValue == 8 else {
         return Unmanaged.passUnretained(event)
     }
     let data = ns.data1
@@ -143,7 +143,7 @@ final class LinkHandler: NSObject {
             model.setFocusMode(extra.first ?? "focus"); lastFocusSeen = model.focusMode
         case "focusoff": if !feature("focus") { return }
             model.setFocusMode(""); lastFocusSeen = ""
-        case "timer": if let n = Int(extra.first ?? "") { model.startTimer(n) } else { model.cancelTimer() }
+        case "timer": if let n = Int(extra.first ?? ""), n > 0 { model.startTimer(min(n, 1440)) } else { model.cancelTimer() }     // 24 hours at most
         case "popup": if extra.count >= 2 { model.toast(extra[0], extra[1], extra.count > 2 ? extra[2] : "") }
         default: break
         }

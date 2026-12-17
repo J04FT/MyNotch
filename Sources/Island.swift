@@ -2,11 +2,37 @@ import SwiftUI
 import AppKit
 import Combine
 
+func screenID(_ s: NSScreen) -> CGDirectDisplayID {
+    return (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+}
+
+// Kept outside Island so drawing code can read it while Island is still being made
+var activeScreenID: CGDirectDisplayID = 0
+
+// One notch (or pill) on one screen
+final class NotchScreen {
+    let id: CGDirectDisplayID
+    let screen: NSScreen
+    let win: KeyPanel
+    let notchW: CGFloat
+    let notchH: CGFloat
+    var hiddenFS = false        // hidden because an app is full screen on this screen
+    init(screen: NSScreen, win: KeyPanel, notchW: CGFloat, notchH: CGFloat) {
+        self.id = screenID(screen); self.screen = screen; self.win = win
+        self.notchW = notchW; self.notchH = notchH
+    }
+}
+
 final class Island: NSObject {
-    var win: NSPanel? = nil
-    var notchW: CGFloat = 0
-    var notchH: CGFloat = 0
-    var screen: NSScreen? = nil
+    var panels: [NotchScreen] = []
+    var activeID: CGDirectDisplayID = 0 {   // the notch being used: only this one can be open
+        didSet { activeScreenID = activeID }
+    }
+    var active: NotchScreen? { return panels.first { $0.id == activeID } ?? panels.first }
+    var win: NSPanel? { return active?.win }
+    var notchW: CGFloat { return active?.notchW ?? 0 }
+    var notchH: CGFloat { return active?.notchH ?? 0 }
+    var screen: NSScreen? { return active?.screen }
     var monitors: [Any] = []
     var sub: AnyCancellable? = nil
     var leaveWork: DispatchWorkItem? = nil
@@ -17,6 +43,9 @@ final class Island: NSObject {
 
     // Open the notch (from hovering, a click, a pull down, or a shortcut)
     func openNotch(tab: String? = nil, keep: Bool = false) {
+        // opened while closed (a shortcut, say): use the notch on the screen the pointer is on, if it has one
+        if !model.islandHover, let p = panels.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.screen.frame, false) }) { activate(p.id) }
+        model.openScreen = active?.id ?? 0
         guard let w = win, model.islandOn, !hiddenFS else { return }
         w.ignoresMouseEvents = false
         if let t = tab { model.islandTab = t } else { LayoutStore.shared.prepareOpen(model) }
@@ -35,7 +64,20 @@ final class Island: NSObject {
     let maxH: CGFloat = 420
 
     var screenKey = ""
-    var hiddenFS = false       // hidden because an app is full screen
+    var hiddenFS: Bool { return active?.hiddenFS ?? false }
+
+    // Make another screen's notch the one in use (closing the open one first)
+    func activate(_ id: CGDirectDisplayID) {
+        guard id != activeID, panels.contains(where: { $0.id == id }) else { return }
+        openWork?.cancel(); openWork = nil
+        leaveWork?.cancel(); leaveWork = nil
+        dragOpenWork?.cancel(); dragOpenWork = nil
+        model.keepOpen = false
+        if model.islandHover { model.islandHover = false }      // also hands the keyboard back
+        win?.ignoresMouseEvents = true
+        activeID = id
+        model.openScreen = id
+    }
 
     override init() {
         super.init()
@@ -58,7 +100,7 @@ final class Island: NSObject {
             openWork?.cancel(); openWork = nil
             leaveWork?.cancel(); leaveWork = nil
             dragOpenWork?.cancel(); dragOpenWork = nil
-            win?.ignoresMouseEvents = true
+            for p in panels { p.win.ignoresMouseEvents = true }
             if model.islandHover { model.islandHover = false }
             return
         }
@@ -75,45 +117,53 @@ final class Island: NSObject {
         if let sw = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel], handler: { [weak self] e in self?.scrolled(e); return e }) { monitors.append(sw) }
     }
 
-    // Which screen gets the notch: the menu bar screen. If that screen has no camera notch
-    // (like an external monitor), MyNotch draws its own, unless that's switched off in Settings.
+    // Which screens get a notch. The main one follows Settings > Notch Layout > Display. With
+    // "Show on every screen" on, all the other screens get one too, each with its own style.
     func setup() {
         let notched = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
         let primary = NSScreen.screens.first
-        let builtIn = NSScreen.screens.first { screen in
-            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
-            return CGDisplayIsBuiltin(CGDirectDisplayID(n.uint32Value)) != 0
-        }
+        let builtIn = NSScreen.screens.first { CGDisplayIsBuiltin(screenID($0)) != 0 }
         let targetChoice = UserDefaults.standard.string(forKey: "display.target") ?? "automatic"
         var target: NSScreen? = nil
-        var fake = false
         if targetChoice == "builtIn" { target = builtIn ?? notched }
         else if targetChoice == "external" { target = NSScreen.screens.first { $0 != builtIn } }
-        else if feature("externalNotch"), let p = primary, p.safeAreaInsets.top == 0 { target = p; fake = true }
+        else if feature("externalNotch"), let p = primary, p.safeAreaInsets.top == 0 { target = p }
         else if let n = notched { target = n }
-        else if feature("externalNotch"), let p = primary { target = p; fake = true }
-        if let t = target, t.safeAreaInsets.top == 0 { fake = true }
-        let key = target.map { "\($0.frame)|\(fake)" } ?? "none"
+        else if feature("externalNotch"), let p = primary { target = p }
+        var targets: [NSScreen] = target.map { [$0] } ?? []
+        if UserDefaults.standard.bool(forKey: "notch.allScreens") {
+            targets += NSScreen.screens.filter { $0 != target && ($0.safeAreaInsets.top > 0 || feature("externalNotch")) }
+        }
+        let key = targets.map { s -> String in
+            let id = screenID(s)
+            return "\(id)|\(s.frame)|\(s.safeAreaInsets.top)|\(notchStyle(id))|\(fakeNotchWidth(id))"
+        }.joined(separator: ";")
         if key == screenKey { return }
         screenKey = key
-        win?.orderOut(nil)
-        win = nil
-        screen = nil
+        for p in panels { p.win.orderOut(nil); p.win.contentView = nil }
+        panels = []
         model.islandHover = false
-        guard let sc = target else { return }
-        if !fake, let l = sc.auxiliaryTopLeftArea, let r = sc.auxiliaryTopRightArea {
+        for sc in targets { panels.append(makePanel(sc)) }
+        if !panels.contains(where: { $0.id == activeID }) { activeID = panels.first?.id ?? 0 }
+        model.openScreen = activeID
+        updateVisible()
+        if model.islandOn { checkFullScreen() }
+    }
+
+    func makePanel(_ sc: NSScreen) -> NotchScreen {
+        let id = screenID(sc)
+        let notchW: CGFloat, notchH: CGFloat
+        if sc.safeAreaInsets.top > 0, let l = sc.auxiliaryTopLeftArea, let r = sc.auxiliaryTopRightArea {
             notchW = sc.frame.width - l.width - r.width + 24   // + a safety gap each side: the camera cutout has rounded corners
             notchH = sc.safeAreaInsets.top
         } else {
             let bar = sc.frame.maxY - sc.visibleFrame.maxY       // menu bar height on this screen
-            notchW = sizeSetting("fake", 180) + 24
+            notchW = fakeNotchWidth(id) + 24
             notchH = bar > 0 ? bar : 24
         }
-        screen = sc
         let W = notchW + maxW, H = notchH + maxH
-        let dx = notchStyle() == "pill" ? CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.x"))) : 0
-        let dy = notchStyle() == "pill" ? CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.y"))) : 0
-        let w = KeyPanel(contentRect: NSRect(x: sc.frame.midX - W / 2 + dx, y: sc.frame.maxY - H + dy, width: W, height: H),
+        let o = pillOffset(id)
+        let w = KeyPanel(contentRect: NSRect(x: sc.frame.midX - W / 2 + o.x, y: sc.frame.maxY - H + o.y, width: W, height: H),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2)
         w.isOpaque = false
@@ -122,15 +172,23 @@ final class Island: NSObject {
         w.ignoresMouseEvents = true
         w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         w.contentView = nil
-        win = w
-        updateVisible()
+        w.screenNumber = id
+        return NotchScreen(screen: sc, win: w, notchW: notchW, notchH: notchH)
+    }
+
+    // Pill mode only: how far this screen's pill has been nudged
+    func pillOffset(_ id: CGDirectDisplayID) -> CGPoint {
+        guard notchStyle(id) == "pill" else { return .zero }
+        return CGPoint(x: UserDefaults.standard.double(forKey: pillSettingKey("offset.x", id)),
+                       y: UserDefaults.standard.double(forKey: pillSettingKey("offset.y", id)))
     }
 
     func reposition() {
-        guard let w = win, let sc = screen, notchStyle() == "pill" else { return }
-        let dx = CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.x")))
-        let dy = CGFloat(UserDefaults.standard.double(forKey: pillSettingKey("offset.y")))
-        w.setFrameOrigin(NSPoint(x: sc.frame.midX - w.frame.width / 2 + dx, y: sc.frame.maxY - w.frame.height + dy))
+        for p in panels {
+            let o = pillOffset(p.id)
+            p.win.setFrameOrigin(NSPoint(x: p.screen.frame.midX - p.win.frame.width / 2 + o.x,
+                                         y: p.screen.frame.maxY - p.win.frame.height + o.y))
+        }
     }
 
     func refreshPill() {
@@ -138,27 +196,31 @@ final class Island: NSObject {
         setup()
     }
 
-    func pillSettingKey(_ name: String) -> String {
-        let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+    func pillSettingKey(_ name: String, _ id: CGDirectDisplayID) -> String {
         return "pill.\(id).\(name)"
     }
 
     func updateVisible() {
-        guard let w = win else { return }
-        // Switched off: throw the drawing away too, so its animations and clocks stop. Made again when it's back on.
-        if !model.islandOn { w.contentView = nil }
-        else if !(w.contentView is NSHostingView<IslandView>) {
-            let host = NSHostingView(rootView: IslandView(m: model, notchW: notchW, notchH: notchH))
-            host.sizingOptions = []          // never let the content stretch the window (that pushed the notch off-centre)
-            w.contentView = host
+        for p in panels {
+            let w = p.win
+            // Switched off: throw the drawing away too, so its animations and clocks stop. Made again when it's back on.
+            if !model.islandOn { w.contentView = nil }
+            else if !(w.contentView is NSHostingView<IslandView>) {
+                let host = NSHostingView(rootView: IslandView(m: model, screenNumber: p.id, notchW: p.notchW, notchH: p.notchH))
+                host.sizingOptions = []          // never let the content stretch the window (that pushed the notch off-centre)
+                w.contentView = host
+            }
+            if model.islandOn && !p.hiddenFS { if !w.isVisible { w.orderFrontRegardless() } } else { w.orderOut(nil) }
         }
-        if model.islandOn && !hiddenFS { if !w.isVisible { w.orderFrontRegardless() } } else { w.orderOut(nil) }
     }
 
     // Is the app in front filling this whole screen (a full screen video or game)?
     func checkFullScreen() {
+        var changed = false
+        for p in panels {
+        let sc = p.screen
         var hide = false
-        if feature("hideFullscreen"), let sc = screen, let app = NSWorkspace.shared.frontmostApplication,
+        if feature("hideFullscreen"), let app = NSWorkspace.shared.frontmostApplication,
            app.processIdentifier != ProcessInfo.processInfo.processIdentifier, app.bundleIdentifier != "com.apple.finder",
            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
             let topH = NSScreen.screens.first?.frame.height ?? sc.frame.height
@@ -174,11 +236,13 @@ final class Island: NSObject {
                 }
             }
         }
-        if hide != hiddenFS {
-            hiddenFS = hide
-            if hide { model.islandHover = false }
-            updateVisible()
+        if hide != p.hiddenFS {
+            p.hiddenFS = hide
+            if hide && p.id == activeID { model.islandHover = false }
+            changed = true
         }
+        }
+        if changed { updateVisible() }
     }
 
     var swipeAcc: CGFloat = 0
@@ -198,6 +262,7 @@ final class Island: NSObject {
     var axisY: CGFloat = 0
     var vDone = false
     func scrolled(_ e: NSEvent) {
+        if let w = e.window as? KeyPanel, !model.islandHover { activate(w.screenNumber) }
         guard model.islandOn, islandRect().insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) else { return }
         // closed and not opening on hover: pull down on the notch to open it
         if !model.islandHover && openMode() != "hover" {
@@ -250,25 +315,37 @@ final class Island: NSObject {
     // The island's current rectangle on screen
     // the real camera notch (plus a little either side), in the menu bar's coordinates: menu bar icons in here are covered
     func notchRect() -> NSRect {
-        guard let sc = screen, notchW > 0 else { return .zero }
-        let w = notchW - 24 + 40
+        // the screen with the real camera, whichever notch is in use
+        guard let p = panels.first(where: { $0.screen.safeAreaInsets.top > 0 }) ?? active, p.notchW > 0 else { return .zero }
+        let sc = p.screen, notchH = p.notchH
+        let w = p.notchW - 24 + 40
         return NSRect(x: sc.frame.midX - w / 2, y: 0, width: w, height: notchH)
     }
 
     func islandRect() -> NSRect {
-        guard let sc = screen else { return .zero }
-        var sz = islandSize(model, notchW, notchH)
-        if !model.islandHover && sz.width == notchW - 24 - restInsetW && sz.height == notchH - restInsetH { sz.width += restInsetW; sz.height += restInsetH }   // resting notch is drawn smaller, but is as easy to hit
+        guard let p = active else { return .zero }
+        return islandRect(p)
+    }
+    func islandRect(_ p: NotchScreen) -> NSRect {
+        let sc = p.screen, notchW = p.notchW, notchH = p.notchH
+        var sz = islandSize(model, notchW, notchH, p.id)
+        if !(model.islandHover && p.id == activeID) && sz.width == notchW - 24 - restInsetW && sz.height == notchH - restInsetH { sz.width += restInsetW; sz.height += restInsetH }   // resting notch is drawn smaller, but is as easy to hit
         return NSRect(x: sc.frame.midX - sz.width / 2, y: sc.frame.maxY - sz.height, width: sz.width, height: sz.height)
     }
 
     func mouseMoved() {
-        guard model.islandOn, !hiddenFS, let w = win else { return }
+        guard model.islandOn else { return }
         // Global mouse monitors can deliver hundreds of events per second.
         // Hovering the notch does not need that resolution.
         let now = Date()
         guard now.timeIntervalSince(lastMouseCheck) >= (1.0 / 60.0) else { return }
         lastMouseCheck = now
+        // the pointer has reached another screen's notch: that one takes over
+        let here = NSEvent.mouseLocation
+        if let other = panels.first(where: { $0.id != activeID && !$0.hiddenFS && islandRect($0).insetBy(dx: -4, dy: -4).contains(here) }) {
+            activate(other.id)
+        }
+        guard !hiddenFS, let w = win else { return }
         // SwiftUI context menus are separate pop-up windows. Scrolling one
         // should not look like the pointer leaving the notch.
         if NSApp.windows.contains(where: { $0.isVisible && $0.level == .popUpMenu }) {
@@ -330,6 +407,7 @@ final class Island: NSObject {
                 self?.leaveWork = nil
                 guard let me = self else { return }
                 if !me.islandRect().insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) {
+                    dbg("close: pointer outside \(me.islandRect()), at \(NSEvent.mouseLocation)")
                     withAnimation(notchAnimation()) { model.islandHover = false }
                     me.win?.ignoresMouseEvents = true
                 }
@@ -387,7 +465,9 @@ func setPopupGlass(_ on: Bool) {
 
 final class KeyPanel: NSPanel {
     // While the Notes tab or calculator is open (for typing), or briefly for the glass (see above)
+    var screenNumber: CGDirectDisplayID = 0
     override func mouseDown(with event: NSEvent) {
+        if !model.islandHover { island.activate(screenNumber) }
         if !model.islandHover && openMode() != "hover" { island.openNotch(); return }
         super.mouseDown(with: event)
     }
@@ -395,8 +475,24 @@ final class KeyPanel: NSPanel {
     override var canBecomeMain: Bool { return false }
 }
 
+// How wide the drawn notch is on a screen without a camera (each screen can have its own)
+func fakeNotchWidth(_ id: CGDirectDisplayID) -> CGFloat {
+    return sizeSetting("fake.\(id)", Double(sizeSetting("fake", 180)))
+}
+
 // Sizes from Settings > Appearance > Size
 func sizeSetting(_ key: String, _ def: Double) -> CGFloat {
     let v = UserDefaults.standard.double(forKey: "size." + key)
     return CGFloat(v > 0 ? v : def)
+}
+
+// Notes why the notch closed (positions and code names only), in close-log.txt
+func logIslandClose() {
+    let p = NSEvent.mouseLocation
+    let rects = island.panels.map { "\($0.id == island.activeID ? "*" : "")screen \($0.id) \($0.screen.frame) hiddenFS \($0.hiddenFS)" }.joined(separator: "; ")
+    let calls = Thread.callStackSymbols.dropFirst().prefix(8).joined(separator: "\n  ")
+    let line = "\(Date()) closed. pointer \(p), tab \(model.islandTab), \(rects)\n  \(calls)\n"
+    let url = diagnosticLog("close-log.txt")
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); h.closeFile() }
+    else { try? line.write(to: url, atomically: true, encoding: .utf8) }
 }
